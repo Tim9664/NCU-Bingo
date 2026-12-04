@@ -1,0 +1,333 @@
+(function () {
+  "use strict";
+  const $ = (selector, root = document) => root.querySelector(selector);
+  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const labels = {
+    waste: { general: "一般垃圾", recycling: "資源回收", food_waste_liquid: "廚餘／飲料液體" },
+    capacity: { small_bin: "小型垃圾桶", large_container: "大型收集容器", unknown: "容量未確認" },
+    access: { none: "校外訪客可進入", badge_required: "需門禁／學生證", unknown: "門禁未確認" },
+    inout: { indoor: "室內", outdoor: "室外", unknown: "未確認" },
+    accuracy: { exact: "精確位置", approximate: "約略位置" }
+  };
+  const weekdayKeys = { Mon: "mon", Tue: "tue", Wed: "wed", Thu: "thu", Fri: "fri", Sat: "sat", Sun: "sun" };
+  const state = { bins: [], filtered: [], selectedId: null, userLocation: null, currentUser: null, map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null, photoUrl: null };
+
+  const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
+  const wasteLabel = list => (list || []).map(key => labels.waste[key] || key).join("、") || "未確認";
+  const binById = id => state.bins.find(bin => bin.id === id);
+  function showToast(message) {
+    const toast = $("#toast"); toast.textContent = message; toast.classList.add("is-visible");
+    clearTimeout(state.toastTimer); state.toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 2900);
+  }
+  function openModal(modal) {
+    $$(".modal").forEach(item => { item.hidden = item !== modal; });
+    $("#modal-backdrop").hidden = false; document.body.style.overflow = "hidden"; state.modal = modal;
+    setTimeout(() => $(".close-modal", modal)?.focus(), 0);
+  }
+  function closeModal() {
+    if (!state.modal) return;
+    state.modal.hidden = true; $("#modal-backdrop").hidden = true; document.body.style.overflow = ""; state.modal = null;
+  }
+  function setError(node, message) { node.textContent = message; node.hidden = !message; }
+  function isFull(bin) { return !!bin.fullUntil && new Date(bin.fullUntil).getTime() > Date.now(); }
+  function getTaipeiClock(date = new Date()) {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
+    const part = type => parts.find(item => item.type === type)?.value;
+    return { day: weekdayKeys[part("weekday")], time: `${part("hour")}:${part("minute")}` };
+  }
+  function isOpenNow(openingHours) {
+    if (!openingHours || openingHours.state !== "known") return false;
+    const now = getTaipeiClock(), ranges = openingHours.weekly?.[now.day] || [];
+    return ranges.some(range => now.time >= range.start && now.time < range.end);
+  }
+  function hoursSummary(openingHours) {
+    if (!openingHours || openingHours.state !== "known") return "時段未確認";
+    const dayNames = { mon: "一", tue: "二", wed: "三", thu: "四", fri: "五", sat: "六", sun: "日" };
+    const items = Object.entries(dayNames).map(([day, label]) => {
+      const ranges = openingHours.weekly?.[day] || [];
+      return ranges.length ? `${label} ${ranges.map(r => `${r.start}–${r.end}`).join("、")}` : `${label}休息`;
+    });
+    return items.length ? items.join("　") : "每週未設定開放時段";
+  }
+  function taipeiTime(date) {
+    return new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(date));
+  }
+  function distanceMeters(pointA, pointB) {
+    const rad = x => x * Math.PI / 180, dLat = rad(pointB.latitude - pointA.latitude), dLng = rad(pointB.longitude - pointA.longitude);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(rad(pointA.latitude)) * Math.cos(rad(pointB.latitude)) * Math.sin(dLng / 2) ** 2;
+    return Math.round(6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+  }
+  function distanceText(bin) {
+    if (!state.userLocation) return "";
+    const value = distanceMeters(state.userLocation, bin);
+    return value < 1000 ? `約 ${value} 公尺` : `約 ${(value / 1000).toFixed(1)} 公里`;
+  }
+  function getFilters() {
+    return {
+      open: $("#filter-open-now").checked,
+      visitors: $("#filter-visitors").checked,
+      waste: $$(".filter-waste:checked").map(input => input.value),
+      capacity: $$(".filter-capacity:checked").map(input => input.value),
+      query: $("#search-input").value.trim().toLocaleLowerCase("zh-Hant")
+    };
+  }
+  function applyFilters() {
+    const filters = getFilters();
+    state.filtered = state.bins.filter(bin => {
+      if (filters.open && !isOpenNow(bin.openingHours)) return false;
+      if (filters.visitors && bin.accessRequirement !== "none") return false;
+      if (filters.waste.length && !filters.waste.some(waste => (bin.acceptedWasteTypes || []).includes(waste))) return false;
+      if (filters.capacity.length && !filters.capacity.includes(bin.capacityClass)) return false;
+      if (filters.query && !`${bin.name} ${bin.locationDescription}`.toLocaleLowerCase("zh-Hant").includes(filters.query)) return false;
+      return true;
+    });
+    if (state.userLocation) state.filtered.sort((a, b) => distanceMeters(state.userLocation, a) - distanceMeters(state.userLocation, b));
+    renderFilters(); renderList(); renderMapMarkers();
+  }
+  function renderFilters() {
+    const f = getFilters(), chips = [];
+    if (f.open) chips.push("目前開放"); if (f.visitors) chips.push("訪客可進入");
+    f.waste.forEach(value => chips.push(labels.waste[value])); f.capacity.forEach(value => chips.push(labels.capacity[value]));
+    $("#filter-count").textContent = String(chips.length);
+    $("#active-chips").innerHTML = chips.map(chip => `<span class="filter-chip">${escapeHtml(chip)}</span>`).join("");
+    $("#result-count").textContent = `${state.filtered.length} 個點位`;
+    $("#map-result-count").textContent = `${state.filtered.length} 個點位`;
+    $("#sort-label").textContent = state.userLocation ? "直線距離估算" : "校園全部";
+    $("#sort-label").disabled = false;
+  }
+  function markerSymbol() { return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9h10l-1 12H8L7 9Zm-1-3h12M10 6l1-2h2l1 2M10 12v5m4-5v5"/></svg>`; }
+  function renderList() {
+    const list = $("#bin-list");
+    if (!state.filtered.length) {
+      list.innerHTML = `<div class="list-empty"><strong>目前條件沒有符合的點位</strong><p>試著調整篩選或清除搜尋條件，查看校園其他點位。</p><button class="button button-outline" id="empty-clear">清除篩選</button></div>`;
+      $("#empty-clear").addEventListener("click", clearFilters); return;
+    }
+    list.innerHTML = state.filtered.map(bin => {
+      const approximate = bin.positionAccuracy === "approximate", active = state.selectedId === bin.id, tags = [
+        `<span class="mini-tag ${approximate ? "accuracy-approx" : "accuracy-exact"}">${labels.accuracy[bin.positionAccuracy] || "未確認"}</span>`,
+        `<span class="mini-tag">${escapeHtml(labels.capacity[bin.capacityClass] || "容量未確認")}</span>`,
+        isFull(bin) ? `<span class="mini-tag is-full">近期滿溢</span>` : ""
+      ].join("");
+      return `<article class="bin-card${active ? " is-selected" : ""}" data-bin-id="${escapeHtml(bin.id)}" tabindex="0" role="button" aria-label="查看 ${escapeHtml(bin.name)} 詳情"><div class="bin-card-top"><span class="bin-card-marker${approximate ? " approx" : ""}">${markerSymbol()}</span><div class="bin-card-main"><h3>${escapeHtml(bin.name)}</h3><div class="bin-location">${escapeHtml(bin.locationDescription)}</div></div><svg class="bin-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" fill="none" stroke="currentColor" stroke-width="1.8"/></svg></div><div class="bin-card-bottom"><div class="tag-row">${tags}</div><span class="distance">${state.userLocation ? `${escapeHtml(distanceText(bin))}<br><small>直線距離估算</small>` : ""}</span></div></article>`;
+    }).join("");
+    $$(".bin-card", list).forEach(card => {
+      const select = () => selectBin(card.dataset.binId, true);
+      card.addEventListener("click", select); card.addEventListener("keydown", event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); select(); } });
+    });
+  }
+  function renderMapMarkers() {
+    if (state.map && state.markerLayer) {
+      state.markerLayer.clearLayers(); state.markers.clear();
+      for (const bin of state.filtered) {
+        const icon = L.divIcon({ className: "map-marker-shell", html: `<div class="map-marker ${bin.positionAccuracy === "approximate" ? "approx" : ""}">${markerSymbol()}</div>`, iconSize: [33, 41], iconAnchor: [16, 37], popupAnchor: [0, -35] });
+        const marker = L.marker([bin.latitude, bin.longitude], { icon, title: `${bin.name}，${labels.accuracy[bin.positionAccuracy]}` }).bindPopup(`<b>${escapeHtml(bin.name)}</b><br>${escapeHtml(labels.accuracy[bin.positionAccuracy])}`).addTo(state.markerLayer);
+        marker.on("click", () => selectBin(bin.id, false)); state.markers.set(bin.id, marker);
+      }
+    } else if ($("#map-fallback")) renderFallbackMarkers();
+  }
+  function createFallbackMap() {
+    const mapNode = $("#map"); mapNode.innerHTML = `<div id="map-fallback" class="map-fallback" role="application" aria-label="中央大學校園示意圖"><div class="fallback-campus-label label-main">中央大學</div><span class="fallback-building" style="left:22%;top:23%">文學院</span><span class="fallback-building" style="left:53%;top:24%">總圖書館</span><span class="fallback-building" style="left:72%;top:49%">工程五館</span><span class="fallback-building" style="left:43%;top:69%">松苑餐廳</span><span class="fallback-building" style="left:23%;top:77%">活動中心</span><span class="fallback-building" style="left:76%;top:76%">依仁堂</span><div class="fallback-path path-a"></div><div class="fallback-path path-b"></div><div class="fallback-path path-c"></div><div id="fallback-markers"></div></div>`;
+    $("#map-fallback").addEventListener("click", event => {
+      if (!state.pickingNewPoint || event.target.closest(".fallback-marker")) return;
+      const rect = event.currentTarget.getBoundingClientRect(), x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
+      const coords = { latitude: 24.9724 - y * .0075, longitude: 121.1898 + x * .0072 }; onMapPointChosen(coords);
+    });
+    renderFallbackMarkers();
+  }
+  function renderFallbackMarkers() {
+    const layer = $("#fallback-markers"); if (!layer) return; layer.innerHTML = "";
+    state.filtered.forEach(bin => {
+      const button = document.createElement("button"); button.className = `fallback-marker ${bin.positionAccuracy === "approximate" ? "approx" : ""}`; button.setAttribute("aria-label", `${bin.name}，${labels.accuracy[bin.positionAccuracy]}`);
+      button.title = bin.name; button.innerHTML = markerSymbol();
+      button.style.left = `${Math.min(92, Math.max(5, (bin.longitude - 121.1898) / .0072 * 100))}%`;
+      button.style.top = `${Math.min(91, Math.max(8, (24.9724 - bin.latitude) / .0075 * 100))}%`;
+      button.addEventListener("click", event => { event.stopPropagation(); if (state.pickingNewPoint) return; selectBin(bin.id, true); }); layer.append(button);
+    });
+  }
+  function initializeMap() {
+    if (!window.L) { $("#map-error").hidden = false; createFallbackMap(); return; }
+    try {
+      state.map = L.map("map", { zoomControl: false, scrollWheelZoom: false }).setView([24.9685, 121.1935], 16);
+      L.control.zoom({ position: "bottomright" }).addTo(state.map);
+      L.tileLayer("https://tile.openstreetmap.de/{z}/{x}/{y}.png", { maxZoom: 20, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors' }).addTo(state.map);
+      state.markerLayer = L.layerGroup().addTo(state.map);
+      state.map.on("click", event => { if (state.pickingNewPoint) onMapPointChosen(event.latlng); });
+      state.map.on("tileerror", () => { $("#map-error").hidden = false; });
+      setTimeout(() => state.map.invalidateSize(), 100);
+    } catch (error) { console.error("Leaflet initialization failed", error); $("#map-error").hidden = false; createFallbackMap(); }
+  }
+  function selectBin(id, showDetails) {
+    const bin = binById(id); if (!bin) return;
+    state.selectedId = id; renderList();
+    if (state.map && state.markers.has(id)) { state.map.panTo([bin.latitude, bin.longitude], { animate: true }); if (!showDetails) state.markers.get(id).openPopup(); }
+    if (showDetails) openDetails(bin);
+  }
+  function openDetails(bin) {
+    $("#detail-title").textContent = bin.name;
+    $("#detail-photo").src = bin.photoUrl || ""; $("#detail-photo").alt = bin.photoAlt || `${bin.name}位置照片`;
+    const approximate = bin.positionAccuracy === "approximate";
+    $("#detail-accuracy").textContent = labels.accuracy[bin.positionAccuracy] || "位置未確認"; $("#detail-accuracy").classList.toggle("approx", approximate);
+    $("#detail-description").textContent = bin.locationDescription || "未確認"; $("#approx-notice").hidden = !approximate;
+    $("#full-status").hidden = !isFull(bin);
+    $("#full-status").textContent = isFull(bin) ? `近期回報滿溢 · 提示至 ${taipeiTime(bin.fullUntil)}` : "";
+    const tagEntries = [...(bin.acceptedWasteTypes || []).map(value => labels.waste[value]), labels.capacity[bin.capacityClass] || "容量未確認"];
+    $("#detail-tags").innerHTML = tagEntries.map(tag => `<span class="detail-tag">${escapeHtml(tag)}</span>`).join("");
+    const fields = [
+      ["可收受類別", wasteLabel(bin.acceptedWasteTypes)], ["容器大小", labels.capacity[bin.capacityClass] || "未確認"],
+      ["室內／室外", labels.inout[bin.indoorOutdoor] || "未確認"], ["門禁", labels.access[bin.accessRequirement] || "未確認"],
+      ["每週開放時段", hoursSummary(bin.openingHours)], ["目前狀態", isOpenNow(bin.openingHours) ? "目前開放" : (bin.openingHours?.state === "known" ? "目前非開放時段" : "時段未確認")]
+    ];
+    $("#detail-info").innerHTML = fields.map(([label, value]) => `<div class="info-cell"><div class="info-label">${escapeHtml(label)}</div><div class="info-value">${escapeHtml(value)}</div></div>`).join("");
+    $("#last-verified").textContent = bin.lastVerifiedAt ? `最後確認：${bin.lastVerifiedAt}　·　特殊日期開放情況可能不同` : "最後確認日期未確認　·　特殊日期開放情況可能不同";
+    $("#report-existing").dataset.binId = bin.id; $("#navigate-button").dataset.binId = bin.id;
+    openModal($("#detail-modal"));
+  }
+  function clearFilters() {
+    $("#filter-open-now").checked = false; $("#filter-visitors").checked = false; $$(".filter-waste,.filter-capacity").forEach(input => input.checked = false); $("#search-input").value = ""; applyFilters();
+  }
+  function openReportFor(bin) {
+    $("#report-target").textContent = bin ? `回報點位：${bin.name}` : "請先從地圖選取欲回報的點位。";
+    $("#report-submit").dataset.binId = bin?.id || ""; $("#report-note").value = ""; setError($("#report-error"), ""); openModal($("#report-modal"));
+  }
+  function requestAuth(action) { state.pendingAuthAction = action; state.authSource = action === "status" ? $("#detail-modal") : $("#newpoint-modal"); openModal($("#auth-modal")); }
+  function validatePhoto(file) {
+    const validTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!file) return "請選擇一張現場照片。";
+    if (!validTypes.includes(file.type)) return "照片格式不符，請選擇 JPEG、PNG 或 WebP。";
+    if (file.size > 5 * 1024 * 1024) return "照片超過 5 MB，請縮小圖片後重新選擇。";
+    return "";
+  }
+  function buildNewPointPayload() {
+    const name = $("#new-name").value.trim(), lat = Number($("#new-lat").value), lng = Number($("#new-lng").value), description = $("#new-description").value.trim(), file = $("#new-photo").files[0], waste = $$(".new-waste:checked").map(input => input.value);
+    if (!name) return { error: "請輸入點位名稱。" };
+    if (!$("#new-lat").value || !$("#new-lng").value || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return { error: "請輸入有效的地圖座標。" };
+    if (!description) return { error: "請填寫位置描述。" };
+    if (!waste.length) return { error: "請至少選擇一種可收受類別。" };
+    const photoError = validatePhoto(file); if (photoError) return { error: photoError };
+    let openingHours = { state: "unknown", weekly: {} };
+    if ($("#new-hours").value === "known") {
+      const start = $("#hours-start").value, end = $("#hours-end").value;
+      if (!start || !end || start >= end) return { error: "開放時間結束時間需晚於開始時間。" };
+      const range = () => [{ start, end }]; openingHours = { state: "known", weekly: { mon: range(), tue: range(), wed: range(), thu: range(), fri: range(), sat: [], sun: [] } };
+    }
+    return { payload: { reportType: "new_point", targetBinId: null, note: null, newPoint: { name, latitude: lat, longitude: lng, positionAccuracy: $("#new-accuracy").value, locationDescription: description, indoorOutdoor: $("#new-inout").value, accessRequirement: $("#new-access").value, acceptedWasteTypes: waste, capacityClass: $("#new-capacity").value, openingHours }, photoPath: `contributions/pending/${Date.now()}/${encodeURIComponent(file.name)}`, photoName: file.name, photoType: file.type, photoSize: file.size } };
+  }
+  async function submitStatusReport() {
+    const button = $("#report-submit"), binId = button.dataset.binId, type = $("input[name='report-type']:checked").value;
+    if (!binById(binId)) { setError($("#report-error"), "找不到要回報的點位，請關閉後重新選擇。"); return; }
+    if (!state.currentUser) { requestAuth("status"); return; }
+    button.disabled = true; button.innerHTML = "送出中…"; setError($("#report-error"), "");
+    try {
+      await window.BinGoRepository.createContribution({ reportType: type, targetBinId: binId, newPoint: null, photoPath: null, note: $("#report-note").value.trim() || null }, state.currentUser);
+      closeModal(); openModal($("#success-modal"));
+    } catch (error) { setError($("#report-error"), error.message || "回報未能送出，請稍後重試。"); }
+    finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg><span>登入並送出回報</span>`; }
+  }
+  async function submitNewPoint() {
+    const button = $("#newpoint-submit"), form = buildNewPointPayload();
+    if (form.error) { setError($("#newpoint-error"), form.error); return; }
+    if (!state.currentUser) { requestAuth("newpoint"); return; }
+    button.disabled = true; button.textContent = "送出中…"; setError($("#newpoint-error"), "");
+    try {
+      await window.BinGoRepository.createContribution(form.payload, state.currentUser);
+      closeModal(); openModal($("#success-modal"));
+    } catch (error) { setError($("#newpoint-error"), error.message || "回報未能送出，請稍後重試。"); }
+    finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg>登入並送出回報`; }
+  }
+  function clearNewPointForm() {
+    ["#new-name", "#new-lat", "#new-lng", "#new-description"].forEach(selector => $(selector).value = "");
+    $("#new-accuracy").value = "exact"; $("#new-capacity").value = "small_bin"; $("#new-access").value = "none"; $("#new-inout").value = "unknown"; $("#new-hours").value = "unknown"; $("#new-hours-fields").hidden = true;
+    $("#new-photo").value = ""; $("#photo-preview").hidden = true; $("#preview-image").src = ""; state.photoUrl = null; $$(".new-waste").forEach(input => input.checked = false); setError($("#newpoint-error"), "");
+  }
+  function onMapPointChosen(coords) {
+    state.pickingNewPoint = false; $("#cancel-pick").hidden = true;
+    $("#new-lat").value = Number(coords.lat ?? coords.latitude).toFixed(6); $("#new-lng").value = Number(coords.lng ?? coords.longitude).toFixed(6);
+    if (state.map) state.map.getContainer().classList.remove("is-picking");
+    openModal($("#newpoint-modal")); showToast("已帶入選取座標，請完成點位資訊。");
+  }
+  function beginMapPick() {
+    closeModal(); state.pickingNewPoint = true; $("#cancel-pick").hidden = false; $("#app-shell")?.classList.add("mobile-map");
+    $("#tab-map").classList.add("is-active"); $("#tab-map").setAttribute("aria-selected", "true"); $("#tab-list").classList.remove("is-active"); $("#tab-list").setAttribute("aria-selected", "false");
+    state.map?.getContainer().classList.add("is-picking"); showToast("請在地圖上點選新點位位置。");
+  }
+  function renderLocationFailure(message) { showToast(message); $("#locate-button").disabled = false; }
+  function useMyLocation() {
+    if (!navigator.geolocation) { renderLocationFailure("此瀏覽器不支援定位，仍可瀏覽校園全部點位。"); return; }
+    const button = $("#locate-button"); button.disabled = true; showToast("正在取得您的位置…");
+    navigator.geolocation.getCurrentPosition(position => {
+      state.userLocation = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+      if (state.map) {
+        state.map.setView([state.userLocation.latitude, state.userLocation.longitude], 17);
+        if (state.userMarker) state.map.removeLayer(state.userMarker);
+        state.userMarker = L.marker([state.userLocation.latitude, state.userLocation.longitude], { icon: L.divIcon({ className: "user-location-shell", html: '<span class="user-location-dot"></span>', iconSize: [16, 16] }), interactive: false }).addTo(state.map);
+      }
+      applyFilters(); button.disabled = false; showToast("已依直線距離重新排序。您的位置只留在此瀏覽器。");
+    }, error => {
+      const msg = error.code === 1 ? "您未授權定位，仍可瀏覽全校點位。" : "暫時無法取得位置，仍可瀏覽全校點位。";
+      renderLocationFailure(msg);
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  }
+  function registerEvents() {
+    $("#filter-open").addEventListener("click", () => openModal($("#filter-modal")));
+    $("#map-filter").addEventListener("click", () => openModal($("#filter-modal")));
+    $("#filter-apply").addEventListener("click", () => { applyFilters(); closeModal(); });
+    $("#filter-clear").addEventListener("click", () => { clearFilters(); closeModal(); });
+    $("#search-input").addEventListener("input", applyFilters);
+    $("#locate-button").addEventListener("click", useMyLocation);
+    $("#map-reset").addEventListener("click", () => { if (state.map) state.map.setView([24.9685, 121.1935], 16); else renderFallbackMarkers(); });
+    $("#tab-map").addEventListener("click", () => { $("#app-shell").classList.add("mobile-map"); $("#tab-map").classList.add("is-active"); $("#tab-list").classList.remove("is-active"); $("#tab-map").setAttribute("aria-selected", "true"); $("#tab-list").setAttribute("aria-selected", "false"); setTimeout(() => state.map?.invalidateSize(), 80); });
+    $("#tab-list").addEventListener("click", () => { $("#app-shell").classList.remove("mobile-map"); $("#tab-list").classList.add("is-active"); $("#tab-map").classList.remove("is-active"); $("#tab-list").setAttribute("aria-selected", "true"); $("#tab-map").setAttribute("aria-selected", "false"); });
+    $("#map-show-list").addEventListener("click", () => $("#tab-list").click());
+    $("#header-report").addEventListener("click", () => openModal($("#contribute-modal")));
+    $("#start-newpoint").addEventListener("click", () => { clearNewPointForm(); openModal($("#newpoint-modal")); });
+    $("#report-existing").addEventListener("click", () => openReportFor(binById($("#report-existing").dataset.binId)));
+    $("#report-submit").addEventListener("click", submitStatusReport);
+    $("#newpoint-submit").addEventListener("click", submitNewPoint);
+    $("#google-signin").addEventListener("click", async () => {
+      const button = $("#google-signin"); button.disabled = true; button.textContent = "正在連結 Google 帳號…";
+      await new Promise(resolve => setTimeout(resolve, 550));
+      state.currentUser = { uid: "demo-google-user", displayName: "校園使用者", provider: "google.com" };
+      const action = state.pendingAuthAction; state.pendingAuthAction = null; state.authSource = null;
+      if (action === "status") openModal($("#report-modal")); else if (action === "newpoint") openModal($("#newpoint-modal"));
+      button.disabled = false; button.innerHTML = `<span class="google-letter">G</span>以 Google 帳號繼續`;
+      if (action === "status") submitStatusReport(); else if (action === "newpoint") submitNewPoint();
+    });
+    $$("#auth-modal .close-modal").forEach(button => button.addEventListener("click", event => {
+      event.stopImmediatePropagation();
+      const source = state.authSource; state.pendingAuthAction = null; state.authSource = null; closeModal(); if (source) openModal(source);
+    }));
+    $("#new-hours").addEventListener("change", () => { $("#new-hours-fields").hidden = $("#new-hours").value !== "known"; });
+    $("#new-photo").addEventListener("change", event => {
+      const file = event.target.files[0]; if (!file) return;
+      const error = validatePhoto(file); if (error) { setError($("#newpoint-error"), error); event.target.value = ""; $("#photo-preview").hidden = true; return; }
+      setError($("#newpoint-error"), ""); const reader = new FileReader(); reader.onload = () => { $("#preview-image").src = reader.result; $("#photo-preview").hidden = false; }; reader.readAsDataURL(file);
+    });
+    $("#remove-photo").addEventListener("click", () => { $("#new-photo").value = ""; $("#preview-image").src = ""; $("#photo-preview").hidden = true; });
+    $("#pick-on-map").addEventListener("click", beginMapPick);
+    $("#cancel-pick").addEventListener("click", () => { state.pickingNewPoint = false; $("#cancel-pick").hidden = true; state.map?.getContainer().classList.remove("is-picking"); openModal($("#newpoint-modal")); });
+    $("#navigate-button").addEventListener("click", () => {
+      const bin = binById($("#navigate-button").dataset.binId); if (!bin) return;
+      const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${bin.latitude},${bin.longitude}`)}&travelmode=walking`;
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
+    $("#modal-backdrop").addEventListener("click", () => {
+      if (state.modal === $("#auth-modal") && state.authSource) $("#auth-modal .close-modal").click(); else closeModal();
+    });
+    $$(".close-modal").forEach(button => button.addEventListener("click", closeModal));
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") { if (state.modal === $("#auth-modal") && state.authSource) $("#auth-modal .close-modal").click(); else if (state.modal) closeModal(); else if (state.pickingNewPoint) $("#cancel-pick").click(); }
+      if (event.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) { event.preventDefault(); $("#search-input").focus(); }
+    });
+  }
+  async function loadBins() {
+    $("#result-count").textContent = "載入中…";
+    try { state.bins = await window.BinGoRepository.listActiveBins(); applyFilters(); }
+    catch (error) {
+      console.error(error); $("#result-count").textContent = "資料載入失敗";
+      $("#bin-list").innerHTML = `<div class="list-error">目前無法載入點位資料。請確認網路連線後<a href="#" id="retry-load">重新載入</a>。</div>`;
+      $("#retry-load").addEventListener("click", async event => { event.preventDefault(); await loadBins(); });
+    }
+  }
+  async function initialize() { registerEvents(); initializeMap(); await loadBins(); }
+  initialize();
+})();
