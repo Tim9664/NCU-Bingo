@@ -1,3 +1,6 @@
+import { observeAuth, signInWithGoogle } from "./firebase.js";
+import { BinGoRepository } from "./data-service.js";
+
 (function () {
   "use strict";
   const $ = (selector, root = document) => root.querySelector(selector);
@@ -99,6 +102,10 @@
   function renderList() {
     const list = $("#bin-list");
     if (!state.filtered.length) {
+      if (!state.bins.length) {
+        list.innerHTML = `<div class="list-empty"><strong>目前沒有已確認的點位</strong></div>`;
+        return;
+      }
       list.innerHTML = `<div class="list-empty"><strong>目前條件沒有符合的點位</strong><p>試著調整篩選或清除搜尋條件，查看校園其他點位。</p><button class="button button-outline" id="empty-clear">清除篩選</button></div>`;
       $("#empty-clear").addEventListener("click", clearFilters); return;
     }
@@ -189,7 +196,7 @@
     $("#report-target").textContent = bin ? `回報點位：${bin.name}` : "請先從地圖選取欲回報的點位。";
     $("#report-submit").dataset.binId = bin?.id || ""; $("#report-note").value = ""; setError($("#report-error"), ""); openModal($("#report-modal"));
   }
-  function requestAuth(action) { state.pendingAuthAction = action; state.authSource = action === "status" ? $("#detail-modal") : $("#newpoint-modal"); openModal($("#auth-modal")); }
+  function requestAuth(action) { state.pendingAuthAction = action; state.authSource = action === "status" ? $("#detail-modal") : $("#newpoint-modal"); setError($("#auth-error"), ""); openModal($("#auth-modal")); }
   function validatePhoto(file) {
     const validTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!file) return "請選擇一張現場照片。";
@@ -218,7 +225,7 @@
     if (!state.currentUser) { requestAuth("status"); return; }
     button.disabled = true; button.innerHTML = "送出中…"; setError($("#report-error"), "");
     try {
-      await window.BinGoRepository.createContribution({ reportType: type, targetBinId: binId, newPoint: null, photoPath: null, note: $("#report-note").value.trim() || null }, state.currentUser);
+      await BinGoRepository.createContribution({ reportType: type, targetBinId: binId, newPoint: null, photoPath: null, note: $("#report-note").value.trim() || null }, state.currentUser);
       closeModal(); openModal($("#success-modal"));
     } catch (error) { setError($("#report-error"), error.message || "回報未能送出，請稍後重試。"); }
     finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg><span>登入並送出回報</span>`; }
@@ -226,10 +233,11 @@
   async function submitNewPoint() {
     const button = $("#newpoint-submit"), form = buildNewPointPayload();
     if (form.error) { setError($("#newpoint-error"), form.error); return; }
+    if (!BinGoRepository.canUploadPhotos) { setError($("#newpoint-error"), "新增點位需要照片儲存服務；Firebase Storage 尚未設定，因此目前無法送出。"); return; }
     if (!state.currentUser) { requestAuth("newpoint"); return; }
     button.disabled = true; button.textContent = "送出中…"; setError($("#newpoint-error"), "");
     try {
-      await window.BinGoRepository.createContribution(form.payload, state.currentUser);
+      await BinGoRepository.createContribution(form.payload, state.currentUser);
       closeModal(); openModal($("#success-modal"));
     } catch (error) { setError($("#newpoint-error"), error.message || "回報未能送出，請稍後重試。"); }
     finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg>登入並送出回報`; }
@@ -284,13 +292,27 @@
     $("#report-submit").addEventListener("click", submitStatusReport);
     $("#newpoint-submit").addEventListener("click", submitNewPoint);
     $("#google-signin").addEventListener("click", async () => {
-      const button = $("#google-signin"); button.disabled = true; button.textContent = "正在連結 Google 帳號…";
-      await new Promise(resolve => setTimeout(resolve, 550));
-      state.currentUser = { uid: "demo-google-user", displayName: "校園使用者", provider: "google.com" };
-      const action = state.pendingAuthAction; state.pendingAuthAction = null; state.authSource = null;
-      if (action === "status") openModal($("#report-modal")); else if (action === "newpoint") openModal($("#newpoint-modal"));
-      button.disabled = false; button.innerHTML = `<span class="google-letter">G</span>以 Google 帳號繼續`;
-      if (action === "status") submitStatusReport(); else if (action === "newpoint") submitNewPoint();
+      const button = $("#google-signin"); button.disabled = true; button.innerHTML = "正在連結 Google 帳號…"; setError($("#auth-error"), "");
+      try {
+        state.currentUser = await signInWithGoogle();
+        const action = state.pendingAuthAction; state.pendingAuthAction = null; state.authSource = null;
+        closeModal();
+        if (action === "status") { openModal($("#report-modal")); await submitStatusReport(); }
+        else if (action === "newpoint") { openModal($("#newpoint-modal")); await submitNewPoint(); }
+      } catch (error) {
+        if (error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") {
+          const source = state.authSource; state.pendingAuthAction = null; state.authSource = null; closeModal(); if (source) openModal(source); showToast("已取消登入。");
+        } else {
+          const messages = {
+            "auth/unauthorized-domain": "此網站尚未加入 Firebase 授權網域。",
+            "auth/popup-blocked": "瀏覽器封鎖了登入視窗，請允許此網站開啟彈出視窗。",
+            "auth/network-request-failed": "網路連線失敗，請檢查連線後重試。"
+          };
+          setError($("#auth-error"), messages[error.code] || "Google 登入失敗，請稍後重試。");
+        }
+      } finally {
+        button.disabled = false; button.innerHTML = `<span class="google-letter">G</span>以 Google 帳號繼續`;
+      }
     });
     $$("#auth-modal .close-modal").forEach(button => button.addEventListener("click", event => {
       event.stopImmediatePropagation();
@@ -321,13 +343,13 @@
   }
   async function loadBins() {
     $("#result-count").textContent = "載入中…";
-    try { state.bins = await window.BinGoRepository.listActiveBins(); applyFilters(); }
+    try { state.bins = await BinGoRepository.listActiveBins(); applyFilters(); }
     catch (error) {
       console.error(error); $("#result-count").textContent = "資料載入失敗";
-      $("#bin-list").innerHTML = `<div class="list-error">目前無法載入點位資料。請確認網路連線後<a href="#" id="retry-load">重新載入</a>。</div>`;
+      $("#bin-list").innerHTML = `<div class="list-error">點位資料暫時無法載入。請稍後<a href="#" id="retry-load">重試</a>。</div>`;
       $("#retry-load").addEventListener("click", async event => { event.preventDefault(); await loadBins(); });
     }
   }
-  async function initialize() { registerEvents(); initializeMap(); await loadBins(); }
+  async function initialize() { registerEvents(); observeAuth(user => { state.currentUser = user; }); initializeMap(); await loadBins(); }
   initialize();
 })();

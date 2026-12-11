@@ -1,30 +1,54 @@
-/* Data adapter boundary. Replace MockBinGoRepository with FirebaseBinGoRepository later. */
-(function () {
-  const STORAGE_KEY = "ncubingo.demo.v1";
-  const wait = (ms = 160) => new Promise(resolve => setTimeout(resolve, ms));
-  function readStore() {
-    try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}"); } catch { return {}; }
+import { addDoc, collection, getDocs, query, serverTimestamp, where } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import { authReady, db } from "./firebase.js";
+
+function asIso(value, dateOnly = false) {
+  if (!value) return null;
+  const date = typeof value.toDate === "function" ? value.toDate() : new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  if (!dateOnly) return date.toISOString();
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
+  return `${parts.find(part => part.type === "year").value}-${parts.find(part => part.type === "month").value}-${parts.find(part => part.type === "day").value}`;
+}
+
+class FirebaseBinGoRepository {
+  canUploadPhotos = false;
+
+  async listActiveBins() {
+    const activeBins = query(collection(db, "bins"), where("status", "==", "active"));
+    const snapshot = await getDocs(activeBins);
+    return snapshot.docs.map(document => {
+      const data = document.data();
+      return {
+        ...data,
+        id: document.id,
+        lastVerifiedAt: asIso(data.lastVerifiedAt, true),
+        fullUntil: asIso(data.fullUntil)
+      };
+    });
   }
-  function writeStore(value) { localStorage.setItem(STORAGE_KEY, JSON.stringify(value)); }
-  class MockBinGoRepository {
-    async listActiveBins() {
-      await wait(420);
-      const store = readStore();
-      const removed = new Set(store.approvedRemovals || []);
-      const additions = store.approvedBins || [];
-      return [...window.BinGoSeed, ...additions].filter(bin => bin.status === "active" && !removed.has(bin.id)).map(bin => ({ ...bin }));
+
+  async createContribution(data, user) {
+    await authReady;
+    if (!user?.uid) throw new Error("請先使用 Google 帳號登入後再送出回報。");
+    if (data.reportType === "new_point") {
+      throw new Error("新增點位需要照片儲存服務；Firebase Storage 尚未設定，因此目前無法送出。");
     }
-    async createContribution(data, user) {
-      await wait(380);
-      if (!user?.uid) throw new Error("請先使用 Google 帳號登入後再送出回報。");
-      const store = readStore();
-      const record = { ...data, id: `demo-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, moderationStatus: "pending", submittedByUid: user.uid, submittedAt: new Date().toISOString(), reviewedAt: null, reviewNote: null };
-      store.contributions = [...(store.contributions || []), record];
-      writeStore(store);
-      return record;
-    }
-    async listPendingForDemoReview() { const store = readStore(); return store.contributions || []; }
-    async clearDemoData() { localStorage.removeItem(STORAGE_KEY); }
+
+    const contribution = {
+      reportType: data.reportType,
+      targetBinId: data.targetBinId,
+      newPoint: null,
+      photoPath: null,
+      note: data.note || null,
+      moderationStatus: "pending",
+      submittedByUid: user.uid,
+      submittedAt: serverTimestamp(),
+      reviewedAt: null,
+      reviewNote: null
+    };
+    const reference = await addDoc(collection(db, "contributions"), contribution);
+    return { ...contribution, id: reference.id };
   }
-  window.BinGoRepository = new MockBinGoRepository();
-})();
+}
+
+export const BinGoRepository = new FirebaseBinGoRepository();

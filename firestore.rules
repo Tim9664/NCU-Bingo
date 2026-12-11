@@ -1,0 +1,130 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Assumed model: bins/{binId} contains the fields in the final system
+    // specification. Public visitors may read active records only. Client
+    // writes are denied; maintainers update records through Firebase Console.
+    // contributions/{contributionId} contains report data, owner UID, server
+    // submission time, and moderation fields. Contributors cannot read or edit
+    // submitted records; maintainers review them through Firebase Console.
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function uidUnchanged() {
+      return !('submittedByUid' in request.resource.data) ||
+        request.resource.data.submittedByUid == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('submittedByUid' in request.resource.data) ||
+        request.resource.data.submittedByUid == resource.data.submittedByUid;
+    }
+
+    function validOptionalNote(note) {
+      return note == null || (note is string && note.size() <= 300);
+    }
+
+    function validTime(value) {
+      return value is string && value.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$');
+    }
+
+    function validRange(value) {
+      return value is map &&
+        value.keys().hasAll(['start', 'end']) &&
+        value.keys().hasOnly(['start', 'end']) &&
+        validTime(value.start) && validTime(value.end) && value.start < value.end;
+    }
+
+    function validDay(ranges) {
+      return ranges is list && ranges.size() <= 3 &&
+        (ranges.size() == 0 || validRange(ranges[0])) &&
+        (ranges.size() < 2 || validRange(ranges[1])) &&
+        (ranges.size() < 3 || validRange(ranges[2]));
+    }
+
+    function validHours(hours) {
+      return hours is map &&
+        hours.keys().hasAll(['state', 'weekly']) &&
+        hours.keys().hasOnly(['state', 'weekly']) &&
+        hours.weekly is map &&
+        ((hours.state == 'unknown' && hours.weekly.keys().size() == 0) ||
+          (hours.state == 'known' &&
+            hours.weekly.keys().hasAll(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&
+            hours.weekly.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&
+            validDay(hours.weekly.mon) && validDay(hours.weekly.tue) &&
+            validDay(hours.weekly.wed) && validDay(hours.weekly.thu) &&
+            validDay(hours.weekly.fri) && validDay(hours.weekly.sat) &&
+            validDay(hours.weekly.sun)));
+    }
+
+    function validNewPoint(point) {
+      return point is map &&
+        point.keys().hasAll(['name', 'latitude', 'longitude', 'positionAccuracy',
+          'locationDescription', 'indoorOutdoor', 'accessRequirement',
+          'acceptedWasteTypes', 'capacityClass', 'openingHours']) &&
+        point.keys().hasOnly(['name', 'latitude', 'longitude', 'positionAccuracy',
+          'locationDescription', 'indoorOutdoor', 'accessRequirement',
+          'acceptedWasteTypes', 'capacityClass', 'openingHours']) &&
+        point.name is string && point.name.size() > 0 && point.name.size() <= 60 &&
+        point.latitude is number && point.latitude >= -90 && point.latitude <= 90 &&
+        point.longitude is number && point.longitude >= -180 && point.longitude <= 180 &&
+        point.positionAccuracy in ['exact', 'approximate'] &&
+        point.locationDescription is string && point.locationDescription.size() > 0 &&
+        point.locationDescription.size() <= 200 &&
+        point.indoorOutdoor in ['indoor', 'outdoor', 'unknown'] &&
+        point.accessRequirement in ['none', 'badge_required', 'unknown'] &&
+        point.acceptedWasteTypes is list && point.acceptedWasteTypes.size() >= 1 &&
+        point.acceptedWasteTypes.size() <= 3 &&
+        point.acceptedWasteTypes.toSet().hasOnly(['general', 'recycling', 'food_waste_liquid']) &&
+        point.capacityClass in ['small_bin', 'large_container', 'unknown'] &&
+        validHours(point.openingHours);
+    }
+
+    function validReportTarget(data) {
+      return data.reportType == 'new_point' ||
+        (data.targetBinId is string && data.targetBinId.matches('^[^/]{1,150}$') &&
+          exists(/databases/$(database)/documents/bins/$(data.targetBinId)) &&
+          get(/databases/$(database)/documents/bins/$(data.targetBinId)).data.status == 'active');
+    }
+
+    function validPhotoPath(path) {
+      return path is string && path.size() <= 240 &&
+        path.matches('^contributions/' + request.auth.uid + '/[^/]{1,220}$');
+    }
+
+    function isValidContribution(data) {
+      return data.keys().hasAll(['reportType', 'targetBinId', 'newPoint', 'photoPath',
+          'note', 'moderationStatus', 'submittedByUid', 'submittedAt', 'reviewedAt', 'reviewNote']) &&
+        data.keys().hasOnly(['reportType', 'targetBinId', 'newPoint', 'photoPath',
+          'note', 'moderationStatus', 'submittedByUid', 'submittedAt', 'reviewedAt', 'reviewNote']) &&
+        data.reportType in ['full', 'removed', 'new_point'] &&
+        validReportTarget(data) && validOptionalNote(data.note) &&
+        data.moderationStatus == 'pending' &&
+        data.submittedByUid == request.auth.uid && uidUnchanged() &&
+        data.submittedAt == request.time && data.reviewedAt == null && data.reviewNote == null &&
+        ((data.reportType == 'new_point' && data.targetBinId == null &&
+            validNewPoint(data.newPoint) && validPhotoPath(data.photoPath)) ||
+          (data.reportType in ['full', 'removed'] && data.newPoint == null && data.photoPath == null));
+    }
+
+    match /bins/{binId} {
+      allow get, list: if resource.data.status == 'active';
+      allow create, update, delete: if false;
+    }
+
+    match /contributions/{contributionId} {
+      allow create: if isAuthenticated() && isValidContribution(request.resource.data);
+      allow get, list, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
