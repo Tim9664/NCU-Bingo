@@ -1,5 +1,5 @@
 import { addDoc, collection, getDocs, query, serverTimestamp, where } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
-import { authReady, db } from "./firebase.js";
+import { authReady, db } from "./firebase.js?v=2";
 
 function asIso(value, dateOnly = false) {
   if (!value) return null;

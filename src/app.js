@@ -1,5 +1,5 @@
-import { observeAuth, signInWithGoogle } from "./firebase.js";
-import { BinGoRepository } from "./data-service.js";
+import { observeAuth, signInWithGoogle } from "./firebase.js?v=2";
+import { BinGoRepository } from "./data-service.js?v=2";
 
 (function () {
   "use strict";
