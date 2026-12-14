@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
   <header class="topbar">
@@ -59,7 +59,7 @@
   </section>
 
   <section class="modal detail-modal" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-title" hidden>
-    <div class="detail-photo-wrap"><img id="detail-photo" alt=""><div id="detail-photo-placeholder" class="photo-placeholder" role="img" aria-label="尚無現場照片"><span class="photo-placeholder-icon" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M11 14h26M18 14V9h12v5m-14 0 2 25h14l2-25M21 20v13M27 20v13"/></svg></span><span>尚無現場照片</span></div><span id="detail-accuracy" class="accuracy-pill"></span><button class="icon-button photo-close close-modal" aria-label="關閉點位資訊"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="detail-photo-wrap"><img id="detail-photo" alt=""><div id="detail-photo-placeholder" class="photo-placeholder" role="img" aria-label="尚無現場照片"><span class="photo-placeholder-icon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="31" height="31" viewBox="0 0 48 48" fill="none" stroke="#527657" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14h28M18 14V9h12v5"/><path d="m15 14 2 26h14l2-26"/><path d="M21 20v14M27 20v14"/></svg></span><span>尚無現場照片</span></div><span id="detail-accuracy" class="accuracy-pill"></span><button class="icon-button photo-close close-modal" aria-label="關閉點位資訊"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body detail-body"><div class="detail-title-line"><div><h2 id="detail-title"></h2></div><span id="full-status" class="full-status" hidden>近期回報滿溢</span></div><p class="detail-description" id="detail-description"></p><div id="approx-notice" class="approx-notice" hidden><span>⌖</span><div><b>約略位置</b><p>導航只到館舍附近，請依位置描述確認實際位置。</p></div></div><div class="detail-tags" id="detail-tags"></div><div class="detail-info" id="detail-info"></div><div class="last-confirmed" id="last-verified"></div></div>
     <div class="modal-foot detail-actions"><button class="button button-outline" id="report-existing"><svg viewBox="0 0 24 24"><path d="M12 8v5m0 3h.01M10.3 3.9 2.6 17.2A2 2 0 0 0 4.3 20h15.4a2 2 0 0 0 1.7-2.8L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>回報狀況</button><button class="button button-primary" id="navigate-button"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4.5 9A8 8 0 1 1 4 14"/></svg>Google Maps 步行導航</button></div>
   </section>
