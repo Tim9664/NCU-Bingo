@@ -1,5 +1,5 @@
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, where } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
-import { authReady, db } from "./firebase.js?v=4";
+import { auth, authReady, db } from "./firebase.js?v=4";
 
 function asIso(value, dateOnly = false) {
   if (!value) return null;
@@ -27,7 +27,10 @@ class FirebaseBinGoRepository {
 
   async createContribution(data, user) {
     await authReady;
-    if (!user?.uid) throw new Error("請先使用 Google 帳號登入後再送出回報。");
+    const authenticatedUser = auth.currentUser;
+    if (!authenticatedUser?.uid) throw new Error("登入狀態已失效，請重新使用 Google 帳號登入後再送出回報。");
+    if (user?.uid !== authenticatedUser.uid) throw new Error("登入狀態不同步，請重新整理頁面後再送出回報。");
+    await authenticatedUser.getIdToken(true);
 
     const contributionRef = doc(collection(db, "contributions"));
 
@@ -38,7 +41,7 @@ class FirebaseBinGoRepository {
       photoPath: null,
       note: data.note || null,
       moderationStatus: "pending",
-      submittedByUid: user.uid,
+      submittedByUid: authenticatedUser.uid,
       submittedAt: serverTimestamp(),
       reviewedAt: null,
       reviewNote: null

@@ -1,5 +1,5 @@
 import { observeAuth, signInWithGoogle } from "./firebase.js?v=4";
-import { BinGoRepository } from "./data-service.js?v=4";
+import { BinGoRepository } from "./data-service.js?v=5";
 
 (function () {
   "use strict";
@@ -242,7 +242,11 @@ import { BinGoRepository } from "./data-service.js?v=4";
     try {
       await BinGoRepository.createContribution({ reportType: type, targetBinId: binId, newPoint: null, photoPath: null, note: $("#report-note").value.trim() || null }, state.currentUser);
       closeModal(); openModal($("#success-modal"));
-    } catch (error) { setError($("#report-error"), error.message || "回報未能送出，請稍後重試。"); }
+    } catch (error) {
+      console.error("Status report submission failed.", error);
+      const message = error.code === "permission-denied" ? "Firebase 拒絕這筆回報。請重新登入 Google 後再試；若仍失敗，請聯絡維護者檢查資料庫規則。" : error.message || "回報未能送出，請稍後重試。";
+      setError($("#report-error"), message);
+    }
     finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg><span>登入並送出回報</span>`; }
   }
   async function submitNewPoint() {
@@ -253,7 +257,11 @@ import { BinGoRepository } from "./data-service.js?v=4";
     try {
       await BinGoRepository.createContribution(form.payload, state.currentUser);
       closeModal(); openModal($("#success-modal"));
-    } catch (error) { setError($("#newpoint-error"), error.message || "回報未能送出，請稍後重試。"); }
+    } catch (error) {
+      console.error("New point submission failed.", error);
+      const message = error.code === "permission-denied" ? "Firebase 拒絕新增點位。請重新登入 Google 後再試；若仍失敗，請聯絡維護者檢查資料庫規則。" : error.message || "回報未能送出，請稍後重試。";
+      setError($("#newpoint-error"), message);
+    }
     finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg>登入並送出回報`; }
   }
   function clearNewPointForm() {
