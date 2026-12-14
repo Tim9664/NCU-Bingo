@@ -53,7 +53,7 @@ service cloud.firestore {
         hours.keys().hasAll(['state', 'weekly']) &&
         hours.keys().hasOnly(['state', 'weekly']) &&
         hours.weekly is map &&
-        ((hours.state == 'unknown' && hours.weekly.keys().size() == 0) ||
+        ((hours.state in ['unknown', 'always'] && hours.weekly.keys().size() == 0) ||
           (hours.state == 'known' &&
             hours.weekly.keys().hasAll(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&
             hours.weekly.keys().hasOnly(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']) &&

@@ -80,7 +80,7 @@
       <label class="field-label" for="new-description">位置描述 <span>*</span></label><textarea id="new-description" rows="2" maxlength="200" placeholder="館舍、樓層、入口或周邊指引" required></textarea>
       <label class="field-label">可收受類別 <span>*</span></label><div class="inline-checks"><label><input type="checkbox" class="new-waste" value="general">一般垃圾</label><label><input type="checkbox" class="new-waste" value="recycling">資源回收</label><label><input type="checkbox" class="new-waste" value="food_waste_liquid">廚餘／液體</label></div>
       <div class="coordinate-row"><div><label class="field-label" for="new-capacity">容器大小 <span>*</span></label><select id="new-capacity"><option value="small_bin">小型垃圾桶</option><option value="large_container">大型收集容器</option><option value="unknown">未確認</option></select></div><div><label class="field-label" for="new-access">門禁 <span>*</span></label><select id="new-access"><option value="none">校外訪客可進入</option><option value="badge_required">需門禁／學生證</option><option value="unknown">未確認</option></select></div></div>
-      <div class="coordinate-row"><div><label class="field-label" for="new-inout">室內／室外</label><select id="new-inout"><option value="unknown">未確認</option><option value="indoor">室內</option><option value="outdoor">室外</option></select></div><div><label class="field-label" for="new-hours">開放時段</label><select id="new-hours"><option value="unknown">未確認</option><option value="known">我知道每週時段</option></select></div></div>
+      <div class="coordinate-row"><div><label class="field-label" for="new-inout">室內／室外</label><select id="new-inout"><option value="unknown">未確認</option><option value="indoor">室內</option><option value="outdoor">室外</option></select></div><div><label class="field-label" for="new-hours">開放時段</label><select id="new-hours"><option value="unknown">未確認</option><option value="always">24 小時全天開放</option><option value="known">我知道每週時段</option></select></div></div>
       <div id="new-hours-fields" class="hours-fields" hidden><label class="field-label" for="hours-start">每日開放時間</label><div class="coordinate-row"><input id="hours-start" type="time" value="08:00"><input id="hours-end" type="time" value="17:00"></div><small>平日套用此時段，特殊日期可能不同。</small></div>
       <p class="privacy-hint">新增點位不需照片。請以館舍、樓層、入口或角落描述位置，協助維護者確認。回報資料僅供維護者審核。</p><p class="form-error" id="newpoint-error" hidden></p>
     </div>
@@ -96,6 +96,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="src/app.js?v=4"></script>
+  <script type="module" src="src/app.js?v=5"></script>
 </body>
 </html>

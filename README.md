@@ -26,7 +26,7 @@ python -m http.server 8000
 
 ## Firebase 連線
 
-Firestore 查詢只讀取 `bins` 中 `status == "active"` 的資料。瀏覽地圖不需登入；送出滿溢、撤除或新增點位回報時需使用 Google 帳號登入。一般使用者無法讀取待審回報或寫入正式點位。新增點位不需照片；回報資料僅供維護者審核，點位照片如有需要由維護者另外整理。此原型不使用 Firebase Cloud Storage。
+Firestore 查詢只讀取 `bins` 中 `status == "active"` 的資料。瀏覽地圖不需登入；送出滿溢、撤除或新增點位回報時需使用 Google 帳號登入。一般使用者無法讀取待審回報或寫入正式點位。新增點位不需照片；開放時段可設為未確認、24 小時全天開放或每週固定時段。回報資料僅供維護者審核，點位照片如有需要由維護者另外整理。此原型不使用 Firebase Cloud Storage。
 
 Firestore 規則允許登入使用者建立待審回報，並限制一般使用者不能讀取或修改回報內容。Firebase Web 設定會出現在瀏覽器端，資料保護依賴 Firebase Security Rules 與專案權限。發布 Firestore 規則前，請確認 Firebase Authentication 的授權網域包含 `tim9664.github.io`。
 

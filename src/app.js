@@ -39,11 +39,13 @@ import { BinGoRepository } from "./data-service.js?v=4";
     return { day: weekdayKeys[part("weekday")], time: `${part("hour")}:${part("minute")}` };
   }
   function isOpenNow(openingHours) {
+    if (openingHours?.state === "always") return true;
     if (!openingHours || openingHours.state !== "known") return false;
     const now = getTaipeiClock(), ranges = openingHours.weekly?.[now.day] || [];
     return ranges.some(range => now.time >= range.start && now.time < range.end);
   }
   function hoursSummary(openingHours) {
+    if (openingHours?.state === "always") return "24 小時全天開放";
     if (!openingHours || openingHours.state !== "known") return "時段未確認";
     const dayNames = { mon: "一", tue: "二", wed: "三", thu: "四", fri: "五", sat: "六", sun: "日" };
     const items = Object.entries(dayNames).map(([day, label]) => {
@@ -204,7 +206,9 @@ import { BinGoRepository } from "./data-service.js?v=4";
     if (!description) return { error: "請填寫位置描述。" };
     if (!waste.length) return { error: "請至少選擇一種可收受類別。" };
     let openingHours = { state: "unknown", weekly: {} };
-    if ($("#new-hours").value === "known") {
+    if ($("#new-hours").value === "always") {
+      openingHours = { state: "always", weekly: {} };
+    } else if ($("#new-hours").value === "known") {
       const start = $("#hours-start").value, end = $("#hours-end").value;
       if (!start || !end || start >= end) return { error: "開放時間結束時間需晚於開始時間。" };
       const range = () => [{ start, end }]; openingHours = { state: "known", weekly: { mon: range(), tue: range(), wed: range(), thu: range(), fri: range(), sat: [], sun: [] } };
