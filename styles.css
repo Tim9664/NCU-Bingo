@@ -58,6 +58,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .approx-notice{background:#f3f6ef;border-color:#e7ede3;color:#68775f}
 .approx-notice p{color:#7d8974}
 .detail-tag{background:#f1f5f1;color:#65746a}
+.approx-notice:not([hidden]){margin-bottom:12px}
 .info-value{color:#536458}
 .report-type-options label>span{border-color:#e8eee8;background:#fff;color:#68766d}
 .report-type-options input:checked+span{border-color:#d1e1d2;background:#f1f6f1;color:#4c6a50}
