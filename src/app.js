@@ -1,5 +1,5 @@
-import { observeAuth, signInWithGoogle } from "./firebase.js?v=2";
-import { BinGoRepository } from "./data-service.js?v=2";
+import { observeAuth, signInWithGoogle } from "./firebase.js?v=3";
+import { BinGoRepository } from "./data-service.js?v=3";
 
 (function () {
   "use strict";
@@ -217,7 +217,7 @@ import { BinGoRepository } from "./data-service.js?v=2";
       if (!start || !end || start >= end) return { error: "開放時間結束時間需晚於開始時間。" };
       const range = () => [{ start, end }]; openingHours = { state: "known", weekly: { mon: range(), tue: range(), wed: range(), thu: range(), fri: range(), sat: [], sun: [] } };
     }
-    return { payload: { reportType: "new_point", targetBinId: null, note: null, newPoint: { name, latitude: lat, longitude: lng, positionAccuracy: $("#new-accuracy").value, locationDescription: description, indoorOutdoor: $("#new-inout").value, accessRequirement: $("#new-access").value, acceptedWasteTypes: waste, capacityClass: $("#new-capacity").value, openingHours }, photoPath: `contributions/pending/${Date.now()}/${encodeURIComponent(file.name)}`, photoName: file.name, photoType: file.type, photoSize: file.size } };
+    return { payload: { reportType: "new_point", targetBinId: null, note: null, newPoint: { name, latitude: lat, longitude: lng, positionAccuracy: $("#new-accuracy").value, locationDescription: description, indoorOutdoor: $("#new-inout").value, accessRequirement: $("#new-access").value, acceptedWasteTypes: waste, capacityClass: $("#new-capacity").value, openingHours } }, photoFile: file };
   }
   async function submitStatusReport() {
     const button = $("#report-submit"), binId = button.dataset.binId, type = $("input[name='report-type']:checked").value;
@@ -233,11 +233,10 @@ import { BinGoRepository } from "./data-service.js?v=2";
   async function submitNewPoint() {
     const button = $("#newpoint-submit"), form = buildNewPointPayload();
     if (form.error) { setError($("#newpoint-error"), form.error); return; }
-    if (!BinGoRepository.canUploadPhotos) { setError($("#newpoint-error"), "新增點位需要照片儲存服務；Firebase Storage 尚未設定，因此目前無法送出。"); return; }
     if (!state.currentUser) { requestAuth("newpoint"); return; }
     button.disabled = true; button.textContent = "送出中…"; setError($("#newpoint-error"), "");
     try {
-      await BinGoRepository.createContribution(form.payload, state.currentUser);
+      await BinGoRepository.createContribution({ ...form.payload, photoFile: form.photoFile }, state.currentUser);
       closeModal(); openModal($("#success-modal"));
     } catch (error) { setError($("#newpoint-error"), error.message || "回報未能送出，請稍後重試。"); }
     finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg>登入並送出回報`; }
