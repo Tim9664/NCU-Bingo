@@ -93,11 +93,6 @@ service cloud.firestore {
           get(/databases/$(database)/documents/bins/$(data.targetBinId)).data.status == 'active');
     }
 
-    function validPhotoPath(path) {
-      return path is string && path.size() <= 240 &&
-        path.matches('^contributions/' + request.auth.uid + '/[^/]{1,220}$');
-    }
-
     function isValidContribution(data) {
       return data.keys().hasAll(['reportType', 'targetBinId', 'newPoint', 'photoPath',
           'note', 'moderationStatus', 'submittedByUid', 'submittedAt', 'reviewedAt', 'reviewNote']) &&
@@ -109,7 +104,7 @@ service cloud.firestore {
         data.submittedByUid == request.auth.uid && uidUnchanged() &&
         data.submittedAt == request.time && data.reviewedAt == null && data.reviewNote == null &&
         ((data.reportType == 'new_point' && data.targetBinId == null &&
-            validNewPoint(data.newPoint) && validPhotoPath(data.photoPath)) ||
+            validNewPoint(data.newPoint) && data.photoPath == null) ||
           (data.reportType in ['full', 'removed'] && data.newPoint == null && data.photoPath == null));
     }
 

@@ -82,7 +82,7 @@
       <div class="coordinate-row"><div><label class="field-label" for="new-capacity">容器大小 <span>*</span></label><select id="new-capacity"><option value="small_bin">小型垃圾桶</option><option value="large_container">大型收集容器</option><option value="unknown">未確認</option></select></div><div><label class="field-label" for="new-access">門禁 <span>*</span></label><select id="new-access"><option value="none">校外訪客可進入</option><option value="badge_required">需門禁／學生證</option><option value="unknown">未確認</option></select></div></div>
       <div class="coordinate-row"><div><label class="field-label" for="new-inout">室內／室外</label><select id="new-inout"><option value="unknown">未確認</option><option value="indoor">室內</option><option value="outdoor">室外</option></select></div><div><label class="field-label" for="new-hours">開放時段</label><select id="new-hours"><option value="unknown">未確認</option><option value="known">我知道每週時段</option></select></div></div>
       <div id="new-hours-fields" class="hours-fields" hidden><label class="field-label" for="hours-start">每日開放時間</label><div class="coordinate-row"><input id="hours-start" type="time" value="08:00"><input id="hours-end" type="time" value="17:00"></div><small>平日套用此時段，特殊日期可能不同。</small></div>
-      <label class="field-label" for="new-photo">現場照片 <span>*</span><small>JPG、PNG、WebP，單張最多 5 MB</small></label><input id="new-photo" type="file" accept="image/jpeg,image/png,image/webp"><div class="photo-preview" id="photo-preview" hidden><img id="preview-image" alt="回報照片預覽"><button type="button" id="remove-photo" class="text-button">移除照片</button></div><p class="privacy-hint">請避免拍入可識別路人或敏感資訊。回報資料僅供維護者審核。</p><p class="form-error" id="newpoint-error" hidden></p>
+      <p class="privacy-hint">新增點位不需照片。請以館舍、樓層、入口或角落描述位置，協助維護者確認。回報資料僅供維護者審核。</p><p class="form-error" id="newpoint-error" hidden></p>
     </div>
     <div class="modal-foot report-foot"><button class="button button-outline close-modal">取消</button><button class="button button-primary" id="newpoint-submit"><svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg>登入並送出回報</button></div>
   </section>
@@ -96,6 +96,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="src/app.js?v=3"></script>
+  <script type="module" src="src/app.js?v=4"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
-import { observeAuth, signInWithGoogle } from "./firebase.js?v=3";
-import { BinGoRepository } from "./data-service.js?v=3";
+import { observeAuth, signInWithGoogle } from "./firebase.js?v=4";
+import { BinGoRepository } from "./data-service.js?v=4";
 
 (function () {
   "use strict";
@@ -13,7 +13,7 @@ import { BinGoRepository } from "./data-service.js?v=3";
     accuracy: { exact: "精確位置", approximate: "約略位置" }
   };
   const weekdayKeys = { Mon: "mon", Tue: "tue", Wed: "wed", Thu: "thu", Fri: "fri", Sat: "sat", Sun: "sun" };
-  const state = { bins: [], filtered: [], selectedId: null, userLocation: null, currentUser: null, map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null, photoUrl: null };
+  const state = { bins: [], filtered: [], selectedId: null, userLocation: null, currentUser: null, map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null };
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   const wasteLabel = list => (list || []).map(key => labels.waste[key] || key).join("、") || "未確認";
@@ -197,27 +197,19 @@ import { BinGoRepository } from "./data-service.js?v=3";
     $("#report-submit").dataset.binId = bin?.id || ""; $("#report-note").value = ""; setError($("#report-error"), ""); openModal($("#report-modal"));
   }
   function requestAuth(action) { state.pendingAuthAction = action; state.authSource = action === "status" ? $("#detail-modal") : $("#newpoint-modal"); setError($("#auth-error"), ""); openModal($("#auth-modal")); }
-  function validatePhoto(file) {
-    const validTypes = ["image/jpeg", "image/png", "image/webp"];
-    if (!file) return "請選擇一張現場照片。";
-    if (!validTypes.includes(file.type)) return "照片格式不符，請選擇 JPEG、PNG 或 WebP。";
-    if (file.size > 5 * 1024 * 1024) return "照片超過 5 MB，請縮小圖片後重新選擇。";
-    return "";
-  }
   function buildNewPointPayload() {
-    const name = $("#new-name").value.trim(), lat = Number($("#new-lat").value), lng = Number($("#new-lng").value), description = $("#new-description").value.trim(), file = $("#new-photo").files[0], waste = $$(".new-waste:checked").map(input => input.value);
+    const name = $("#new-name").value.trim(), lat = Number($("#new-lat").value), lng = Number($("#new-lng").value), description = $("#new-description").value.trim(), waste = $$(".new-waste:checked").map(input => input.value);
     if (!name) return { error: "請輸入點位名稱。" };
     if (!$("#new-lat").value || !$("#new-lng").value || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) return { error: "請輸入有效的地圖座標。" };
     if (!description) return { error: "請填寫位置描述。" };
     if (!waste.length) return { error: "請至少選擇一種可收受類別。" };
-    const photoError = validatePhoto(file); if (photoError) return { error: photoError };
     let openingHours = { state: "unknown", weekly: {} };
     if ($("#new-hours").value === "known") {
       const start = $("#hours-start").value, end = $("#hours-end").value;
       if (!start || !end || start >= end) return { error: "開放時間結束時間需晚於開始時間。" };
       const range = () => [{ start, end }]; openingHours = { state: "known", weekly: { mon: range(), tue: range(), wed: range(), thu: range(), fri: range(), sat: [], sun: [] } };
     }
-    return { payload: { reportType: "new_point", targetBinId: null, note: null, newPoint: { name, latitude: lat, longitude: lng, positionAccuracy: $("#new-accuracy").value, locationDescription: description, indoorOutdoor: $("#new-inout").value, accessRequirement: $("#new-access").value, acceptedWasteTypes: waste, capacityClass: $("#new-capacity").value, openingHours } }, photoFile: file };
+    return { payload: { reportType: "new_point", targetBinId: null, note: null, newPoint: { name, latitude: lat, longitude: lng, positionAccuracy: $("#new-accuracy").value, locationDescription: description, indoorOutdoor: $("#new-inout").value, accessRequirement: $("#new-access").value, acceptedWasteTypes: waste, capacityClass: $("#new-capacity").value, openingHours } } };
   }
   async function submitStatusReport() {
     const button = $("#report-submit"), binId = button.dataset.binId, type = $("input[name='report-type']:checked").value;
@@ -236,7 +228,7 @@ import { BinGoRepository } from "./data-service.js?v=3";
     if (!state.currentUser) { requestAuth("newpoint"); return; }
     button.disabled = true; button.textContent = "送出中…"; setError($("#newpoint-error"), "");
     try {
-      await BinGoRepository.createContribution({ ...form.payload, photoFile: form.photoFile }, state.currentUser);
+      await BinGoRepository.createContribution(form.payload, state.currentUser);
       closeModal(); openModal($("#success-modal"));
     } catch (error) { setError($("#newpoint-error"), error.message || "回報未能送出，請稍後重試。"); }
     finally { button.disabled = false; button.innerHTML = `<svg viewBox="0 0 24 24"><path d="M22 2 15 22l-4-9-9-4 20-7ZM22 2 11 13"/></svg>登入並送出回報`; }
@@ -244,7 +236,7 @@ import { BinGoRepository } from "./data-service.js?v=3";
   function clearNewPointForm() {
     ["#new-name", "#new-lat", "#new-lng", "#new-description"].forEach(selector => $(selector).value = "");
     $("#new-accuracy").value = "exact"; $("#new-capacity").value = "small_bin"; $("#new-access").value = "none"; $("#new-inout").value = "unknown"; $("#new-hours").value = "unknown"; $("#new-hours-fields").hidden = true;
-    $("#new-photo").value = ""; $("#photo-preview").hidden = true; $("#preview-image").src = ""; state.photoUrl = null; $$(".new-waste").forEach(input => input.checked = false); setError($("#newpoint-error"), "");
+    $$(".new-waste").forEach(input => input.checked = false); setError($("#newpoint-error"), "");
   }
   function onMapPointChosen(coords) {
     state.pickingNewPoint = false; $("#cancel-pick").hidden = true;
@@ -318,12 +310,6 @@ import { BinGoRepository } from "./data-service.js?v=3";
       const source = state.authSource; state.pendingAuthAction = null; state.authSource = null; closeModal(); if (source) openModal(source);
     }));
     $("#new-hours").addEventListener("change", () => { $("#new-hours-fields").hidden = $("#new-hours").value !== "known"; });
-    $("#new-photo").addEventListener("change", event => {
-      const file = event.target.files[0]; if (!file) return;
-      const error = validatePhoto(file); if (error) { setError($("#newpoint-error"), error); event.target.value = ""; $("#photo-preview").hidden = true; return; }
-      setError($("#newpoint-error"), ""); const reader = new FileReader(); reader.onload = () => { $("#preview-image").src = reader.result; $("#photo-preview").hidden = false; }; reader.readAsDataURL(file);
-    });
-    $("#remove-photo").addEventListener("click", () => { $("#new-photo").value = ""; $("#preview-image").src = ""; $("#photo-preview").hidden = true; });
     $("#pick-on-map").addEventListener("click", beginMapPick);
     $("#cancel-pick").addEventListener("click", () => { state.pickingNewPoint = false; $("#cancel-pick").hidden = true; state.map?.getContainer().classList.remove("is-picking"); openModal($("#newpoint-modal")); });
     $("#navigate-button").addEventListener("click", () => {
