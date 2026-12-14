@@ -42,15 +42,22 @@ import { BinGoRepository } from "./data-service.js?v=4";
     if (openingHours?.state === "always") return true;
     if (!openingHours || openingHours.state !== "known") return false;
     const now = getTaipeiClock(), ranges = openingHours.weekly?.[now.day] || [];
-    return ranges.some(range => now.time >= range.start && now.time < range.end);
+    return ranges.some(range => now.time >= range.start && (now.time < range.end || (range.end === "23:59" && now.time === "23:59")));
   }
   function hoursSummary(openingHours) {
     if (openingHours?.state === "always") return "24 小時全天開放";
     if (!openingHours || openingHours.state !== "known") return "時段未確認";
-    const dayNames = { mon: "一", tue: "二", wed: "三", thu: "四", fri: "五", sat: "六", sun: "日" };
-    const items = Object.entries(dayNames).map(([day, label]) => {
-      const ranges = openingHours.weekly?.[day] || [];
-      return ranges.length ? `${label} ${ranges.map(r => `${r.start}–${r.end}`).join("、")}` : `${label}休息`;
+    const days = [["mon", "一"], ["tue", "二"], ["wed", "三"], ["thu", "四"], ["fri", "五"], ["sat", "六"], ["sun", "日"]];
+    const weekly = openingHours.weekly || {};
+    const items = days.map(([day, label], index) => {
+      const ranges = weekly[day] || [], previousDay = days[(index + days.length - 1) % days.length][0], nextDay = days[(index + 1) % days.length][0];
+      const ownRanges = ranges.filter(range => !(range.start === "00:00" && (weekly[previousDay] || []).some(previous => previous.end === "23:59")));
+      const formatted = ownRanges.map(range => {
+        const nextMorning = (weekly[nextDay] || []).find(next => next.start === "00:00");
+        const end = range.end === "23:59" ? (nextMorning ? `隔日 ${nextMorning.end}` : "24:00") : range.end;
+        return `${range.start}–${end}`;
+      });
+      return formatted.length ? `${label} ${formatted.join("、")}` : `${label}休息`;
     });
     return items.length ? items.join("　") : "每週未設定開放時段";
   }
@@ -214,8 +221,16 @@ import { BinGoRepository } from "./data-service.js?v=4";
       openingHours = { state: "always", weekly: {} };
     } else if ($("#new-hours").value === "known") {
       const start = $("#hours-start").value, end = $("#hours-end").value;
-      if (!start || !end || start >= end) return { error: "開放時間結束時間需晚於開始時間。" };
-      const range = () => [{ start, end }]; openingHours = { state: "known", weekly: { mon: range(), tue: range(), wed: range(), thu: range(), fri: range(), sat: [], sun: [] } };
+      if (!start || !end || start === end) return { error: "請設定不同的開始與結束時間；結束時間較早時會視為隔日結束。" };
+      if (start > end) {
+        if (start === "23:59") return { error: "跨午夜時段請將開始時間設在 23:59 前。" };
+        const toMidnight = () => [{ start, end: "23:59" }];
+        const afterMidnight = () => end === "00:00" ? [] : [{ start: "00:00", end }];
+        const withBoth = () => [...afterMidnight(), ...toMidnight()];
+        openingHours = { state: "known", weekly: { mon: toMidnight(), tue: withBoth(), wed: withBoth(), thu: withBoth(), fri: withBoth(), sat: afterMidnight(), sun: [] } };
+      } else {
+        const range = () => [{ start, end }]; openingHours = { state: "known", weekly: { mon: range(), tue: range(), wed: range(), thu: range(), fri: range(), sat: [], sun: [] } };
+      }
     }
     return { payload: { reportType: "new_point", targetBinId: null, note: null, newPoint: { name, latitude: lat, longitude: lng, positionAccuracy: $("#new-accuracy").value, locationDescription: description, indoorOutdoor: $("#new-inout").value, accessRequirement: $("#new-access").value, acceptedWasteTypes: waste, capacityClass: $("#new-capacity").value, openingHours } } };
   }
