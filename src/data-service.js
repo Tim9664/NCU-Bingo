@@ -1,5 +1,5 @@
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, where } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
-import { auth, authReady, db } from "./firebase.js?v=4";
+import { auth, authReady, db } from "./firebase.js?v=5";
 
 function asIso(value, dateOnly = false) {
   if (!value) return null;
@@ -23,6 +23,20 @@ class FirebaseBinGoRepository {
         fullUntil: asIso(data.fullUntil)
       };
     });
+  }
+
+  async listUserContributions(user) {
+    await authReady;
+    const authenticatedUser = auth.currentUser;
+    if (!authenticatedUser?.uid || authenticatedUser.uid !== user?.uid) {
+      throw new Error("登入狀態已失效，請重新登入後查看回報紀錄。");
+    }
+    const ownReports = query(collection(db, "contributions"), where("submittedByUid", "==", authenticatedUser.uid));
+    const snapshot = await getDocs(ownReports);
+    return snapshot.docs.map(document => {
+      const data = document.data();
+      return { ...data, id: document.id, submittedAt: asIso(data.submittedAt) };
+    }).sort((left, right) => (Date.parse(right.submittedAt || "") || 0) - (Date.parse(left.submittedAt || "") || 0));
   }
 
   async createContribution(data, user) {

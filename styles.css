@@ -83,3 +83,71 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .leaflet-control-zoom{box-shadow:0 3px 10px rgba(48,66,51,.1)!important}
 .leaflet-control-zoom a{border-color:#e8eee8!important;color:#647d68!important}
 .leaflet-control-attribution a{color:#718a74!important}
+
+/* Account history and achievement center. */
+.account-button{gap:7px;padding:0 12px}
+.account-button svg{width:17px;height:17px}
+.account-modal{width:min(540px,calc(100vw - 30px))}
+.account-modal .modal-head{align-items:center}
+.account-modal .modal-kicker{display:block;font-size:9px;letter-spacing:.12em;color:#78917a;font-weight:700}
+.account-modal .modal-head h2{margin-top:5px}
+.account-modal .modal-body{padding-top:17px;padding-bottom:18px}
+.account-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.account-stats>div{display:flex;align-items:baseline;gap:8px;padding:13px 14px;border:1px solid #e9eee9;border-radius:11px;background:#fafcfa}
+.account-stats strong{font-size:21px;letter-spacing:-.05em;color:#456d4d}
+.account-stats span{font-size:10px;color:#7a877d}
+.account-tabs{display:flex;gap:5px;padding:4px;background:#f2f5f2;border-radius:10px;margin:17px 0 13px}
+.account-tab{height:34px;flex:1;border:0;border-radius:7px;background:transparent;color:#78847b;font-size:11px;font-weight:650;cursor:pointer}
+.account-tab.is-active{background:#fff;color:#466d4d;box-shadow:0 1px 4px rgba(49,73,52,.08)}
+.account-tab span{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:3px;border-radius:9px;background:#edf3ed;font-size:9px}
+.account-panel[hidden]{display:none}
+.account-history-list{display:grid;gap:8px;max-height:min(44dvh,390px);overflow:auto;padding-right:2px}
+.history-item{padding:12px 13px;border:1px solid #e8eee8;border-radius:10px;background:#fff}
+.history-item-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.history-type{font-size:9px;color:#829087}
+.history-status{padding:4px 7px;border-radius:12px;font-size:9px;font-weight:700;white-space:nowrap}
+.history-status.pending{background:#fbf4e8;color:#956e3f}
+.history-status.approved{background:#edf5ed;color:#527957}
+.history-status.rejected{background:#f8eeeb;color:#98645a}
+.history-item h3{margin:7px 0 3px;font-size:12px;line-height:1.45;color:#45584a}
+.history-meta{font-size:9px;color:#929d94}
+.history-note{margin:8px 0 0;padding-top:7px;border-top:1px solid #f0f3f0;font-size:10px;line-height:1.55;color:#728076}
+.account-loading{margin:0;padding:23px 10px;text-align:center;font-size:11px;color:#87938a}
+.account-empty{padding:27px 14px;text-align:center;border:1px dashed #dfe8df;border-radius:11px;color:#66746a}
+.account-empty-icon{display:grid;place-items:center;width:35px;height:35px;margin:0 auto 10px;border-radius:11px;background:#edf4ed;color:#608264;font-size:20px}
+.account-empty b{display:block;font-size:12px;color:#465b4b}
+.account-empty p{margin:5px auto 12px;max-width:280px;font-size:10px;line-height:1.6;color:#849087}
+.account-empty .button{height:35px;font-size:10px}
+.achievement-summary{display:flex;flex-direction:column;gap:4px;padding:11px 13px;background:#f7faf6;border:1px solid #e9f0e7;border-radius:10px}
+.achievement-summary b{font-size:11px;color:#4c6d50}
+.achievement-summary span,.account-hint{font-size:9px;line-height:1.5;color:#829087}
+.achievement-list{display:grid;gap:8px;margin-top:11px}
+.achievement-card{display:flex;align-items:center;gap:11px;padding:12px;border:1px solid #e9eee9;border-radius:10px;background:#fbfcfb;opacity:.7}
+.achievement-card.is-unlocked{background:#f5f9f2;border-color:#dce9d7;opacity:1}
+.achievement-icon{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:12px;background:#eef1ec;color:#8a9986;font-size:19px}
+.achievement-card.is-unlocked .achievement-icon{background:#e5efdf;color:#64845c}
+.achievement-copy{flex:1;min-width:0}
+.achievement-title-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.achievement-title-row b{font-size:11px;color:#526456}
+.achievement-state{font-size:9px;color:#849087;white-space:nowrap}
+.achievement-card.is-unlocked .achievement-state{color:#638166;font-weight:700}
+.achievement-copy p{margin:3px 0 7px;font-size:9px;color:#89948b}
+.achievement-progress{height:4px;overflow:hidden;border-radius:4px;background:#e9ede8}
+.achievement-progress i{display:block;height:100%;border-radius:inherit;background:#adc5a5}
+.account-hint{margin:10px 2px 0}
+.account-foot{justify-content:flex-end}
+.account-foot #account-signout{margin-right:auto}
+@media(max-width:430px){
+  .topbar-right{gap:6px}
+  .account-button{padding:0 9px;gap:5px}
+  .account-button svg{width:16px;height:16px}
+  .account-button,.topbar-right #header-report{font-size:10px}
+  .account-button[data-authenticated="true"] #account-button-label{display:none}
+  .account-modal .modal-head{padding:17px 17px 13px}
+  .account-modal .modal-body{padding:14px 17px}
+  .account-modal .modal-foot{padding:12px 17px max(16px,env(safe-area-inset-bottom))}
+  .account-stats{gap:7px}
+  .account-stats>div{padding:11px 9px;gap:6px}
+  .account-stats strong{font-size:19px}
+  .account-stats span{font-size:9px}
+}

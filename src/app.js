@@ -1,5 +1,5 @@
-import { observeAuth, signInWithGoogle } from "./firebase.js?v=4";
-import { BinGoRepository } from "./data-service.js?v=5";
+import { observeAuth, signInWithGoogle, signOutFromApp } from "./firebase.js?v=5";
+import { BinGoRepository } from "./data-service.js?v=6";
 
 (function () {
   "use strict";
@@ -13,7 +13,12 @@ import { BinGoRepository } from "./data-service.js?v=5";
     accuracy: { exact: "精確位置", approximate: "約略位置" }
   };
   const weekdayKeys = { Mon: "mon", Tue: "tue", Wed: "wed", Thu: "thu", Fri: "fri", Sat: "sat", Sun: "sun" };
-  const state = { bins: [], filtered: [], selectedId: null, userLocation: null, currentUser: null, map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null };
+  const pointAchievements = [
+    { threshold: 1, name: "校園探險家", description: "回報第一個新點位", icon: "⌖" },
+    { threshold: 5, name: "環保偵察員", description: "協助大家找到 5 個新點位", icon: "✳" },
+    { threshold: 10, name: "綠色守護者", description: "累積上架 10 個新點位", icon: "✦" }
+  ];
+  const state = { bins: [], filtered: [], selectedId: null, userLocation: null, currentUser: null, accountReports: [], map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null };
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   const wasteLabel = list => (list || []).map(key => labels.waste[key] || key).join("、") || "未確認";
@@ -32,6 +37,87 @@ import { BinGoRepository } from "./data-service.js?v=5";
     state.modal.hidden = true; $("#modal-backdrop").hidden = true; document.body.style.overflow = ""; state.modal = null;
   }
   function setError(node, message) { node.textContent = message; node.hidden = !message; }
+  function updateAccountButton(user) {
+    const label = $("#account-button-label");
+    label.textContent = user ? "我的帳號" : "登入";
+    $("#account-button").dataset.authenticated = user ? "true" : "false";
+    $("#account-button").setAttribute("aria-label", user ? "開啟我的回報歷史與成就" : "登入以查看回報歷史與成就");
+  }
+  function formatReportDate(value) {
+    if (!value) return "時間未提供";
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return "時間未提供";
+    return new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(date);
+  }
+  function reportStatus(report) {
+    if (report.moderationStatus === "approved") return { key: "approved", label: "已上架" };
+    if (report.moderationStatus === "rejected") return { key: "rejected", label: "未採納" };
+    return { key: "pending", label: "審核中" };
+  }
+  function reportTitle(report) {
+    if (report.reportType === "new_point") return report.newPoint?.name || "新增點位";
+    const bin = binById(report.targetBinId);
+    const type = report.reportType === "full" ? "垃圾桶已滿" : report.reportType === "removed" ? "點位已撤除" : "點位狀況回報";
+    return bin?.name ? `${type} · ${bin.name}` : type;
+  }
+  function renderAccount(reports) {
+    state.accountReports = reports;
+    const approvedPoints = reports.filter(report => report.reportType === "new_point" && report.moderationStatus === "approved").length;
+    const pendingReports = reports.filter(report => report.moderationStatus === "pending").length;
+    const pendingPoints = reports.filter(report => report.reportType === "new_point" && report.moderationStatus === "pending").length;
+    $("#account-approved-count").textContent = String(approvedPoints);
+    $("#account-pending-count").textContent = String(pendingReports);
+    $("#account-history-count").textContent = String(reports.length);
+    $("#achievement-summary-count").textContent = `${approvedPoints} 個已上架新點位`;
+    $("#achievement-review-hint").textContent = pendingPoints ? `${pendingPoints} 個新點位仍在審核中，通過後會計入成就。` : "成就依審核通過並上架的新點位計算。";
+
+    const history = $("#account-history-list");
+    if (!reports.length) {
+      history.innerHTML = `<div class="account-empty"><span class="account-empty-icon">＋</span><b>還沒有回報紀錄</b><p>新增一個校園垃圾桶點位，開始累積你的環保成就。</p><button class="button button-outline" id="account-empty-report">回報新點位</button></div>`;
+    } else {
+      history.innerHTML = reports.map(report => {
+        const status = reportStatus(report);
+        const typeLabel = report.reportType === "new_point" ? "新增點位" : report.reportType === "full" ? "垃圾桶已滿" : report.reportType === "removed" ? "點位已撤除" : "點位狀況";
+        const note = report.reviewNote || report.note;
+        return `<article class="history-item"><div class="history-item-top"><span class="history-type">${escapeHtml(typeLabel)}</span><span class="history-status ${status.key}">${status.label}</span></div><h3>${escapeHtml(reportTitle(report))}</h3><div class="history-meta">${escapeHtml(formatReportDate(report.submittedAt))}</div>${note ? `<p class="history-note">${escapeHtml(note)}</p>` : ""}</article>`;
+      }).join("");
+    }
+
+    $("#achievement-list").innerHTML = pointAchievements.map(achievement => {
+      const unlocked = approvedPoints >= achievement.threshold;
+      const progress = unlocked ? "已解鎖" : `${approvedPoints} / ${achievement.threshold} 個點位`;
+      return `<article class="achievement-card${unlocked ? " is-unlocked" : ""}"><span class="achievement-icon" aria-hidden="true">${achievement.icon}</span><div class="achievement-copy"><div class="achievement-title-row"><b>${achievement.name}</b><span class="achievement-state">${progress}</span></div><p>${achievement.description}</p><div class="achievement-progress"><i style="width:${Math.min(100, Math.round(approvedPoints / achievement.threshold * 100))}%"></i></div></div></article>`;
+    }).join("");
+    const next = pointAchievements.find(achievement => approvedPoints < achievement.threshold);
+    $("#achievement-next-step").textContent = next ? `再上架 ${next.threshold - approvedPoints} 個新點位即可解鎖「${next.name}」。` : "太棒了，你已解鎖目前所有成就。";
+    $("#account-empty-report")?.addEventListener("click", () => { closeModal(); openModal($("#contribute-modal")); });
+  }
+  async function openAccountModal() {
+    const user = state.currentUser;
+    if (!user) { requestAuth("account"); return; }
+    $("#account-user-label").textContent = user.displayName || user.email || "已登入 Google 帳號";
+    $("#account-history-list").innerHTML = `<p class="account-loading">正在載入回報紀錄…</p>`;
+    setError($("#account-error"), "");
+    switchAccountTab("history");
+    openModal($("#account-modal"));
+    try {
+      const reports = await BinGoRepository.listUserContributions(user);
+      if (state.currentUser?.uid === user.uid && state.modal === $("#account-modal")) renderAccount(reports);
+    } catch (error) {
+      console.error("Could not load account contributions.", error);
+      setError($("#account-error"), error.code === "permission-denied" ? "目前無法讀取回報紀錄。請確認 Firestore 規則已允許使用者讀取自己的回報。" : error.message || "回報紀錄載入失敗，請稍後再試。");
+      $("#account-history-list").innerHTML = `<p class="account-loading">暫時無法載入回報紀錄。</p>`;
+    }
+  }
+  function switchAccountTab(tab) {
+    const historySelected = tab === "history";
+    $("#account-history-tab").classList.toggle("is-active", historySelected);
+    $("#account-history-tab").setAttribute("aria-selected", String(historySelected));
+    $("#account-achievements-tab").classList.toggle("is-active", !historySelected);
+    $("#account-achievements-tab").setAttribute("aria-selected", String(!historySelected));
+    $("#account-history-panel").hidden = !historySelected;
+    $("#account-achievements-panel").hidden = historySelected;
+  }
   function isFull(bin) { return !!bin.fullUntil && new Date(bin.fullUntil).getTime() > Date.now(); }
   function getTaipeiClock(date = new Date()) {
     const parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Taipei", weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(date);
@@ -209,7 +295,13 @@ import { BinGoRepository } from "./data-service.js?v=5";
     $("#report-target").textContent = bin ? `回報點位：${bin.name}` : "請先從地圖選取欲回報的點位。";
     $("#report-submit").dataset.binId = bin?.id || ""; $("#report-note").value = ""; setError($("#report-error"), ""); openModal($("#report-modal"));
   }
-  function requestAuth(action) { state.pendingAuthAction = action; state.authSource = action === "status" ? $("#detail-modal") : $("#newpoint-modal"); setError($("#auth-error"), ""); openModal($("#auth-modal")); }
+  function requestAuth(action) {
+    state.pendingAuthAction = action;
+    state.authSource = action === "status" ? $("#report-modal") : action === "newpoint" ? $("#newpoint-modal") : null;
+    $("#auth-title").textContent = action === "account" ? "登入查看你的回報" : "登入後送出回報";
+    $("#auth-description").textContent = action === "account" ? "登入後可查看個人回報歷史，並追蹤新點位成就。" : "登入可送出回報，並查看自己的回報紀錄。";
+    setError($("#auth-error"), ""); openModal($("#auth-modal"));
+  }
   function buildNewPointPayload() {
     const name = $("#new-name").value.trim(), lat = Number($("#new-lat").value), lng = Number($("#new-lng").value), description = $("#new-description").value.trim(), waste = $$(".new-waste:checked").map(input => input.value);
     if (!name) return { error: "請輸入點位名稱。" };
@@ -309,6 +401,15 @@ import { BinGoRepository } from "./data-service.js?v=5";
     $("#tab-list").addEventListener("click", () => { $("#app-shell").classList.remove("mobile-map"); $("#tab-list").classList.add("is-active"); $("#tab-map").classList.remove("is-active"); $("#tab-list").setAttribute("aria-selected", "true"); $("#tab-map").setAttribute("aria-selected", "false"); });
     $("#map-show-list").addEventListener("click", () => $("#tab-list").click());
     $("#header-report").addEventListener("click", () => openModal($("#contribute-modal")));
+    $("#account-button").addEventListener("click", () => state.currentUser ? openAccountModal() : requestAuth("account"));
+    $("#account-history-tab").addEventListener("click", () => switchAccountTab("history"));
+    $("#account-achievements-tab").addEventListener("click", () => switchAccountTab("achievements"));
+    $("#account-signout").addEventListener("click", async () => {
+      const button = $("#account-signout"); button.disabled = true; button.textContent = "登出中…";
+      try { await signOutFromApp(); closeModal(); state.accountReports = []; showToast("已安全登出。"); }
+      catch (error) { console.error("Sign out failed.", error); setError($("#account-error"), "登出失敗，請稍後再試。"); }
+      finally { button.disabled = false; button.textContent = "登出"; }
+    });
     $("#start-newpoint").addEventListener("click", () => { clearNewPointForm(); openModal($("#newpoint-modal")); });
     $("#report-existing").addEventListener("click", () => openReportFor(binById($("#report-existing").dataset.binId)));
     $("#report-submit").addEventListener("click", submitStatusReport);
@@ -321,6 +422,7 @@ import { BinGoRepository } from "./data-service.js?v=5";
         closeModal();
         if (action === "status") { openModal($("#report-modal")); await submitStatusReport(); }
         else if (action === "newpoint") { openModal($("#newpoint-modal")); await submitNewPoint(); }
+        else if (action === "account") await openAccountModal();
       } catch (error) {
         if (error.code === "auth/popup-closed-by-user" || error.code === "auth/cancelled-popup-request") {
           const source = state.authSource; state.pendingAuthAction = null; state.authSource = null; closeModal(); if (source) openModal(source); showToast("已取消登入。");
@@ -366,6 +468,14 @@ import { BinGoRepository } from "./data-service.js?v=5";
       $("#retry-load").addEventListener("click", async event => { event.preventDefault(); await loadBins(); });
     }
   }
-  async function initialize() { registerEvents(); observeAuth(user => { state.currentUser = user; }); initializeMap(); await loadBins(); }
+  async function initialize() {
+    registerEvents();
+    observeAuth(user => {
+      state.currentUser = user;
+      updateAccountButton(user);
+      if (!user && state.modal === $("#account-modal")) closeModal();
+    });
+    initializeMap(); await loadBins();
+  }
   initialize();
 })();

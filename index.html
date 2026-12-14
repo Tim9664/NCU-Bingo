@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="styles.css?v=3">
+  <link rel="stylesheet" href="styles.css?v=4">
 </head>
 <body>
   <header class="topbar">
@@ -18,7 +18,7 @@
       <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40"><path d="M9 14h22l-2 20H11L9 14Z"/><path d="M7 11h26M15 11l2-5h6l2 5M16 19v10m8-10v10"/></svg></span>
       <span><b>NCU BinGo</b></span>
     </a>
-    <div class="topbar-right"><button class="button button-quiet" id="header-report"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>回報點位</span></button></div>
+    <div class="topbar-right"><button class="button button-quiet account-button" id="account-button" aria-label="登入或開啟我的帳號"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.2 3.2-5 7-5s6.2 1.8 7 5"/></svg><span id="account-button-label">登入</span></button><button class="button button-quiet" id="header-report"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>回報點位</span></button></div>
   </header>
 
   <main id="app-shell" class="app-shell mobile-map">
@@ -88,7 +88,19 @@
   </section>
 
   <section class="modal auth-modal" id="auth-modal" role="dialog" aria-modal="true" aria-labelledby="auth-title" hidden>
-    <button class="icon-button auth-close close-modal" aria-label="關閉登入"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div class="google-mark" aria-hidden="true">G</div><h2 id="auth-title">登入後送出回報</h2><p>登入僅用於送出回報。</p><button class="button google-button" id="google-signin"><span class="google-letter">G</span>以 Google 帳號繼續</button><p class="form-error" id="auth-error" role="alert" hidden></p><button class="text-button auth-cancel close-modal">返回</button></section>
+    <button class="icon-button auth-close close-modal" aria-label="關閉登入"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button><div class="google-mark" aria-hidden="true">G</div><h2 id="auth-title">登入後送出回報</h2><p id="auth-description">登入可送出回報，並查看自己的回報紀錄。</p><button class="button google-button" id="google-signin"><span class="google-letter">G</span>以 Google 帳號繼續</button><p class="form-error" id="auth-error" role="alert" hidden></p><button class="text-button auth-cancel close-modal">返回</button></section>
+
+  <section class="modal account-modal" id="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title" hidden>
+    <div class="modal-head"><div><span class="modal-kicker">我的參與</span><h2 id="account-title">個人中心</h2><p class="modal-subtitle" id="account-user-label"></p></div><button class="icon-button close-modal" aria-label="關閉個人中心"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <div class="modal-body account-body">
+      <div class="account-stats"><div><strong id="account-approved-count">0</strong><span>已上架新點位</span></div><div><strong id="account-pending-count">0</strong><span>待審核回報</span></div></div>
+      <div class="account-tabs" role="tablist" aria-label="個人中心內容"><button class="account-tab is-active" id="account-history-tab" role="tab" aria-selected="true" aria-controls="account-history-panel">回報歷史 <span id="account-history-count">0</span></button><button class="account-tab" id="account-achievements-tab" role="tab" aria-selected="false" aria-controls="account-achievements-panel">成就</button></div>
+      <div id="account-history-panel" class="account-panel" role="tabpanel" aria-labelledby="account-history-tab"><div id="account-history-list" class="account-history-list" aria-live="polite"><p class="account-loading">正在載入回報紀錄…</p></div></div>
+      <div id="account-achievements-panel" class="account-panel" role="tabpanel" aria-labelledby="account-achievements-tab" hidden><div class="achievement-summary"><b id="achievement-summary-count">0 個已上架新點位</b><span id="achievement-next-step">審核通過的新點位會計入成就。</span></div><div id="achievement-list" class="achievement-list"></div><p id="achievement-review-hint" class="account-hint"></p></div>
+      <p class="form-error" id="account-error" role="alert" hidden></p>
+    </div>
+    <div class="modal-foot account-foot"><button class="button button-outline" id="account-signout">登出</button><button class="button button-primary close-modal">完成</button></div>
+  </section>
 
   <section class="modal success-modal" id="success-modal" role="dialog" aria-modal="true" aria-labelledby="success-title" hidden><span class="success-icon"><svg viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></svg></span><h2 id="success-title">回報已送出</h2><p>審核前不會公開。</p><button class="button button-primary close-modal">回到地圖</button></section>
 
@@ -96,6 +108,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="src/app.js?v=8"></script>
+  <script type="module" src="src/app.js?v=9"></script>
 </body>
 </html>

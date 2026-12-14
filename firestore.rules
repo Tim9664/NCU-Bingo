@@ -5,8 +5,8 @@ service cloud.firestore {
     // specification. Public visitors may read active records only. Client
     // writes are denied; maintainers update records through Firebase Console.
     // contributions/{contributionId} contains report data, owner UID, server
-    // submission time, and moderation fields. Contributors cannot read or edit
-    // submitted records; maintainers review them through Firebase Console.
+    // submission time, and moderation fields. Contributors can read their own
+    // records for private history and achievement progress, but cannot edit them.
 
     function isAuthenticated() {
       return request.auth != null;
@@ -115,7 +115,8 @@ service cloud.firestore {
 
     match /contributions/{contributionId} {
       allow create: if isAuthenticated() && isValidContribution(request.resource.data);
-      allow get, list, update, delete: if false;
+      allow get, list: if isOwner(resource.data.submittedByUid);
+      allow update, delete: if false;
     }
 
     match /{document=**} {

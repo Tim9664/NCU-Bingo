@@ -26,8 +26,8 @@ python -m http.server 8000
 
 ## Firebase 連線
 
-Firestore 查詢只讀取 `bins` 中 `status == "active"` 的資料。瀏覽地圖不需登入；送出滿溢、撤除或新增點位回報時需使用 Google 帳號登入。一般使用者無法讀取待審回報或寫入正式點位。新增點位不需照片；開放時段可設為未確認、24 小時全天開放或每週固定時段。回報資料僅供維護者審核，點位照片如有需要由維護者另外整理。此原型不使用 Firebase Cloud Storage。
+Firestore 查詢只讀取 `bins` 中 `status == "active"` 的資料。瀏覽地圖不需登入；首頁提供登入入口，登入後可查看自己的回報歷史及成就，也可送出滿溢、撤除或新增點位回報。使用者只能讀取自己提交的回報，正式點位仍由維護者透過 Firebase Console 管理。新增點位不需照片；開放時段可設為未確認、24 小時全天開放或每週固定時段。成就依審核通過並上架的新點位數量計算，門檻為 1、5、10 個。此原型不使用 Firebase Cloud Storage。
 
-Firestore 規則允許登入使用者建立待審回報，並限制一般使用者不能讀取或修改回報內容。Firebase Web 設定會出現在瀏覽器端，資料保護依賴 Firebase Security Rules 與專案權限。發布 Firestore 規則前，請確認 Firebase Authentication 的授權網域包含 `tim9664.github.io`。
+Firestore 規則允許登入使用者建立待審回報，並只允許使用者讀取自己提交的回報；使用者不能修改或刪除回報，維護者透過 Firebase Console 審核。若目前雲端仍使用舊規則，個人中心的回報歷史會因權限不足而無法載入，需先部署此資料夾中的 `firestore.rules`。Firebase Web 設定會出現在瀏覽器端，資料保護依賴 Firebase Security Rules 與專案權限。發布 Firestore 規則前，請確認 Firebase Authentication 的授權網域包含 `tim9664.github.io`。
 
 地圖使用 Leaflet 與 OSM Deutschland 相容圖磚，並標示 OpenStreetMap 署名；Google Maps 按鈕會開啟外部步行導航。
