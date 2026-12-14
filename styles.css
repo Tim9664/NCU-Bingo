@@ -47,6 +47,10 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .check-option input:checked+.check-box{background:#d7e6d8;border-color:#c4d8c6}
 .check-option input:checked+.check-box:after{color:#46664c}
 .detail-photo-wrap{background:#f0f4ef}
+.photo-placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#7d8b7e;font-size:11px;letter-spacing:.02em}
+.photo-placeholder[hidden],#detail-photo[hidden]{display:none}
+.photo-placeholder-icon{width:58px;height:58px;border-radius:18px;background:#e5eee4;display:grid;place-items:center;color:#527657}
+.photo-placeholder-icon svg{width:31px;height:31px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .accuracy-pill{color:#5d7b62;border-color:#edf1ed;box-shadow:0 2px 8px rgba(53,72,57,.1)}
 .accuracy-pill.approx{color:#857553}
 .full-status{background:#f8eee8;color:#8c6658}

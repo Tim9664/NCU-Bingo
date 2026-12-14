@@ -173,10 +173,14 @@ import { BinGoRepository } from "./data-service.js?v=4";
   }
   function openDetails(bin) {
     $("#detail-title").textContent = bin.name;
-    $("#detail-photo").src = bin.photoUrl || ""; $("#detail-photo").alt = bin.photoAlt || `${bin.name}位置照片`;
+    const hasPhoto = Boolean(bin.photoUrl);
+    $("#detail-photo").hidden = !hasPhoto; $("#detail-photo-placeholder").hidden = hasPhoto;
+    if (hasPhoto) { $("#detail-photo").src = bin.photoUrl; $("#detail-photo").alt = bin.photoAlt || `${bin.name}位置照片`; }
+    else { $("#detail-photo").removeAttribute("src"); }
     const approximate = bin.positionAccuracy === "approximate";
     $("#detail-accuracy").textContent = labels.accuracy[bin.positionAccuracy] || "位置未確認"; $("#detail-accuracy").classList.toggle("approx", approximate);
     $("#detail-description").textContent = bin.locationDescription || "未確認"; $("#approx-notice").hidden = !approximate;
+    $("#approx-notice p").textContent = hasPhoto ? "導航只到館舍附近，請搭配現場照片與位置描述確認。" : "導航只到館舍附近，請依位置描述確認實際位置。";
     $("#full-status").hidden = !isFull(bin);
     $("#full-status").textContent = isFull(bin) ? `近期回報滿溢 · 提示至 ${taipeiTime(bin.fullUntil)}` : "";
     const tagEntries = [...(bin.acceptedWasteTypes || []).map(value => labels.waste[value]), labels.capacity[bin.capacityClass] || "容量未確認"];
