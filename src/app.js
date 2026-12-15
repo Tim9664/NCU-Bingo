@@ -205,7 +205,7 @@ import { BinGoRepository } from "./data-service.js?v=6";
     const currentStatus = openNow ? "目前開放" : knownHours ? "目前非開放時段" : "時段未確認";
     const statusClass = openNow ? "is-open" : knownHours ? "is-closed" : "is-unknown";
     const hours = bin.openingHours?.state === "always" ? "24 小時全天開放" : knownHours ? hoursSummary(bin.openingHours) : "時段未確認";
-    return `<div class="bin-map-popup"><div class="map-popup-topline"><span class="map-popup-status ${statusClass}">${currentStatus}</span><span class="map-popup-accuracy">${escapeHtml(labels.accuracy[bin.positionAccuracy] || "位置未確認")}</span></div><strong class="map-popup-title">${escapeHtml(bin.name)}</strong><p class="map-popup-location">${escapeHtml(bin.locationDescription || "位置描述未提供")}</p><div class="map-popup-facts"><div class="map-popup-fact"><span>可收受</span><b>${escapeHtml(wasteLabel(bin.acceptedWasteTypes))}</b></div><div class="map-popup-fact"><span>環境</span><b>${escapeHtml(labels.inout[bin.indoorOutdoor] || "未確認")} · ${escapeHtml(labels.access[bin.accessRequirement] || "門禁未確認")}</b></div><div class="map-popup-fact"><span>開放時段</span><b class="map-popup-hours">${escapeHtml(hours)}</b></div></div><button type="button" class="map-popup-detail" aria-label="查看 ${escapeHtml(bin.name)} 完整資訊">查看完整資訊 <span aria-hidden="true">→</span></button></div>`;
+    return `<div class="bin-map-popup"><div class="map-popup-topline"><span class="map-popup-status ${statusClass}">${currentStatus}</span><span class="map-popup-accuracy">${escapeHtml(labels.accuracy[bin.positionAccuracy] || "位置未確認")}</span></div><strong class="map-popup-title">${escapeHtml(bin.name)}</strong><p class="map-popup-location">${escapeHtml(bin.locationDescription || "位置描述未提供")}</p><div class="map-popup-facts"><div class="map-popup-fact"><span>可收受</span><b>${escapeHtml(wasteLabel(bin.acceptedWasteTypes))}</b></div><div class="map-popup-fact"><span>環境</span><b>${escapeHtml(labels.inout[bin.indoorOutdoor] || "未確認")} · ${escapeHtml(labels.access[bin.accessRequirement] || "門禁未確認")}</b></div><div class="map-popup-fact"><span>開放時段</span><b class="map-popup-hours">${escapeHtml(hours)}</b></div></div><button type="button" class="map-popup-detail" data-bin-id="${escapeHtml(bin.id)}" aria-label="查看 ${escapeHtml(bin.name)} 完整資訊">查看完整資訊 <span aria-hidden="true">→</span></button></div>`;
   }
   function renderList() {
     const list = $("#bin-list");
@@ -236,11 +236,6 @@ import { BinGoRepository } from "./data-service.js?v=6";
       for (const bin of state.filtered) {
         const icon = L.divIcon({ className: "map-marker-shell", html: `<div class="map-marker ${bin.positionAccuracy === "approximate" ? "approx" : ""}">${markerSymbol()}</div>`, iconSize: [33, 41], iconAnchor: [16, 37], popupAnchor: [0, -35] });
         const marker = L.marker([bin.latitude, bin.longitude], { icon, title: `${bin.name}，${labels.accuracy[bin.positionAccuracy]}` }).bindPopup(mapPopupContent(bin), { maxWidth: 310, minWidth: 245, autoPan: true, keepInView: true, className: "bin-info-popup" }).addTo(state.markerLayer);
-        marker.on("popupopen", event => {
-          event.popup.getElement()?.querySelector(".map-popup-detail")?.addEventListener("click", clickEvent => {
-            clickEvent.preventDefault(); clickEvent.stopPropagation(); marker.closePopup(); selectBin(bin.id, true);
-          }, { once: true });
-        });
         marker.on("click", () => selectBin(bin.id, false)); state.markers.set(bin.id, marker);
       }
     } else if ($("#map-fallback")) renderFallbackMarkers();
@@ -273,10 +268,16 @@ import { BinGoRepository } from "./data-service.js?v=6";
     const halfWidth = Math.min(145, (mapRect.width - 24) / 2);
     popup.style.left = `${Math.max(halfWidth + 12, Math.min(mapRect.width - halfWidth - 12, markerRect.left - mapRect.left + markerRect.width / 2))}px`;
     popup.style.top = `${Math.max(20, markerRect.top - mapRect.top)}px`;
-    popup.querySelector(".map-popup-detail")?.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); selectBin(bin.id, true); });
     popup.addEventListener("click", event => event.stopPropagation()); layer.append(popup);
   }
   function initializeMap() {
+    $("#map").addEventListener("click", event => {
+      if (!(event.target instanceof Element)) return;
+      const detailButton = event.target.closest(".map-popup-detail"); if (!detailButton) return;
+      event.preventDefault(); event.stopPropagation();
+      const id = detailButton.dataset.binId; if (!id || !binById(id)) return;
+      state.markers.get(id)?.closePopup(); selectBin(id, true);
+    }, true);
     if (!window.L) { $("#map-error").hidden = false; createFallbackMap(); return; }
     try {
       state.map = L.map("map", { zoomControl: false, scrollWheelZoom: false }).setView([24.9685, 121.1935], 16);
