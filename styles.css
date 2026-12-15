@@ -234,3 +234,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 }
 @media(min-width:761px) and (max-width:1050px){.assistant-launcher{left:calc(390px + 32px)}}
 @media(prefers-reduced-motion:reduce){.assistant-message,.assistant-typing i{animation:none}}
+
+/* Keep the accuracy legend clear of Leaflet's bottom-right zoom controls. */
+.map-legend{top:73px;left:18px;right:auto;bottom:auto}
+@media(max-width:1050px){.map-legend{top:68px;left:12px;right:auto;bottom:auto}}
+@media(max-width:760px){.map-legend{top:64px;left:10px;right:auto;bottom:auto}}
