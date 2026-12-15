@@ -239,3 +239,24 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .map-legend{top:73px;left:18px;right:auto;bottom:auto}
 @media(max-width:1050px){.map-legend{top:68px;left:12px;right:auto;bottom:auto}}
 @media(max-width:760px){.map-legend{top:64px;left:10px;right:auto;bottom:auto}}
+
+/* Improve desktop legibility for the map labels and assistant panel. */
+@media(min-width:761px){
+  .map-location strong{font-size:14px}
+  .map-location small{font-size:11px}
+  .map-legend{font-size:12px;gap:9px;padding:12px 13px}
+  .assistant-head{padding:20px 24px 17px}
+  .assistant-brand h2{font-size:20px}
+  .assistant-subtitle{font-size:12px}
+  .assistant-context{font-size:12px;padding:11px 24px}
+  .assistant-messages{gap:15px;padding:22px 24px 16px}
+  .assistant-bubble{font-size:14px;padding:13px 15px;line-height:1.75}
+  .assistant-point-copy b{font-size:13px}
+  .assistant-point-copy p{font-size:11px}
+  .assistant-point-meta span{font-size:10px;padding:5px 7px}
+  .assistant-point-open{height:34px;font-size:11px}
+  .assistant-suggestions button{height:34px;font-size:11px;padding:0 12px}
+  .assistant-composer input{height:40px;font-size:13px}
+  .assistant-send{width:40px;height:40px}
+  .assistant-disclaimer{font-size:10px}
+}
