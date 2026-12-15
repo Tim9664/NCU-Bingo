@@ -14,9 +14,14 @@ import { BinGoRepository } from "./data-service.js?v=6";
   };
   const weekdayKeys = { Mon: "mon", Tue: "tue", Wed: "wed", Thu: "thu", Fri: "fri", Sat: "sat", Sun: "sun" };
   const pointAchievements = [
-    { threshold: 1, name: "校園探險家", description: "回報第一個新點位", icon: "⌖" },
+    { threshold: 1, name: "校園探險家", description: "首次分享你找到的校園垃圾桶", icon: "⌖" },
+    { threshold: 3, name: "綠點新芽", description: "協助大家找到 3 個新點位", icon: "✿" },
     { threshold: 5, name: "環保偵察員", description: "協助大家找到 5 個新點位", icon: "✳" },
-    { threshold: 10, name: "綠色守護者", description: "累積上架 10 個新點位", icon: "✦" }
+    { threshold: 10, name: "綠色守護者", description: "累積上架 10 個新點位", icon: "✦" },
+    { threshold: 15, name: "永續推手", description: "讓更多人容易找到 15 個垃圾桶", icon: "♧" },
+    { threshold: 25, name: "校園地圖達人", description: "協助補上 25 個校園點位", icon: "◆" },
+    { threshold: 50, name: "中大綠色大使", description: "累積上架 50 個新點位", icon: "♻" },
+    { threshold: 100, name: "百點守護者", description: "為校園地圖貢獻 100 個新點位", icon: "★" }
   ];
   const state = { bins: [], filtered: [], selectedId: null, userLocation: null, currentUser: null, accountReports: [], map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null };
 
@@ -63,12 +68,13 @@ import { BinGoRepository } from "./data-service.js?v=6";
   function renderAccount(reports) {
     state.accountReports = reports;
     const approvedPoints = reports.filter(report => report.reportType === "new_point" && report.moderationStatus === "approved").length;
+    const unlockedAchievements = pointAchievements.filter(achievement => approvedPoints >= achievement.threshold).length;
     const pendingReports = reports.filter(report => report.moderationStatus === "pending").length;
     const pendingPoints = reports.filter(report => report.reportType === "new_point" && report.moderationStatus === "pending").length;
     $("#account-approved-count").textContent = String(approvedPoints);
     $("#account-pending-count").textContent = String(pendingReports);
     $("#account-history-count").textContent = String(reports.length);
-    $("#achievement-summary-count").textContent = `${approvedPoints} 個已上架新點位`;
+    $("#achievement-summary-count").textContent = `${approvedPoints} 個已上架新點位 · 已解鎖 ${unlockedAchievements}/${pointAchievements.length} 個成就`;
     $("#achievement-review-hint").textContent = pendingPoints ? `${pendingPoints} 個新點位仍在審核中，通過後會計入成就。` : "成就依審核通過並上架的新點位計算。";
 
     const history = $("#account-history-list");
@@ -194,6 +200,13 @@ import { BinGoRepository } from "./data-service.js?v=6";
     $("#sort-label").disabled = false;
   }
   function markerSymbol() { return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9h10l-1 12H8L7 9Zm-1-3h12M10 6l1-2h2l1 2M10 12v5m4-5v5"/></svg>`; }
+  function mapPopupContent(bin) {
+    const openNow = isOpenNow(bin.openingHours), knownHours = bin.openingHours?.state === "known";
+    const currentStatus = openNow ? "目前開放" : knownHours ? "目前非開放時段" : "時段未確認";
+    const statusClass = openNow ? "is-open" : knownHours ? "is-closed" : "is-unknown";
+    const hours = bin.openingHours?.state === "always" ? "24 小時全天開放" : knownHours ? hoursSummary(bin.openingHours) : "時段未確認";
+    return `<div class="bin-map-popup"><div class="map-popup-topline"><span class="map-popup-status ${statusClass}">${currentStatus}</span><span class="map-popup-accuracy">${escapeHtml(labels.accuracy[bin.positionAccuracy] || "位置未確認")}</span></div><strong class="map-popup-title">${escapeHtml(bin.name)}</strong><p class="map-popup-location">${escapeHtml(bin.locationDescription || "位置描述未提供")}</p><div class="map-popup-facts"><div class="map-popup-fact"><span>可收受</span><b>${escapeHtml(wasteLabel(bin.acceptedWasteTypes))}</b></div><div class="map-popup-fact"><span>環境</span><b>${escapeHtml(labels.inout[bin.indoorOutdoor] || "未確認")} · ${escapeHtml(labels.access[bin.accessRequirement] || "門禁未確認")}</b></div><div class="map-popup-fact"><span>開放時段</span><b class="map-popup-hours">${escapeHtml(hours)}</b></div></div><button type="button" class="map-popup-detail" aria-label="查看 ${escapeHtml(bin.name)} 完整資訊">查看完整資訊 <span aria-hidden="true">→</span></button></div>`;
+  }
   function renderList() {
     const list = $("#bin-list");
     if (!state.filtered.length) {
@@ -222,7 +235,12 @@ import { BinGoRepository } from "./data-service.js?v=6";
       state.markerLayer.clearLayers(); state.markers.clear();
       for (const bin of state.filtered) {
         const icon = L.divIcon({ className: "map-marker-shell", html: `<div class="map-marker ${bin.positionAccuracy === "approximate" ? "approx" : ""}">${markerSymbol()}</div>`, iconSize: [33, 41], iconAnchor: [16, 37], popupAnchor: [0, -35] });
-        const marker = L.marker([bin.latitude, bin.longitude], { icon, title: `${bin.name}，${labels.accuracy[bin.positionAccuracy]}` }).bindPopup(`<b>${escapeHtml(bin.name)}</b><br>${escapeHtml(labels.accuracy[bin.positionAccuracy])}`).addTo(state.markerLayer);
+        const marker = L.marker([bin.latitude, bin.longitude], { icon, title: `${bin.name}，${labels.accuracy[bin.positionAccuracy]}` }).bindPopup(mapPopupContent(bin), { maxWidth: 310, minWidth: 245, autoPan: true, keepInView: true, className: "bin-info-popup" }).addTo(state.markerLayer);
+        marker.on("popupopen", event => {
+          event.popup.getElement()?.querySelector(".map-popup-detail")?.addEventListener("click", clickEvent => {
+            clickEvent.preventDefault(); clickEvent.stopPropagation(); marker.closePopup(); selectBin(bin.id, true);
+          }, { once: true });
+        });
         marker.on("click", () => selectBin(bin.id, false)); state.markers.set(bin.id, marker);
       }
     } else if ($("#map-fallback")) renderFallbackMarkers();
@@ -230,7 +248,8 @@ import { BinGoRepository } from "./data-service.js?v=6";
   function createFallbackMap() {
     const mapNode = $("#map"); mapNode.innerHTML = `<div id="map-fallback" class="map-fallback" role="application" aria-label="中央大學校園示意圖"><div class="fallback-campus-label label-main">中央大學</div><span class="fallback-building" style="left:22%;top:23%">文學院</span><span class="fallback-building" style="left:53%;top:24%">總圖書館</span><span class="fallback-building" style="left:72%;top:49%">工程五館</span><span class="fallback-building" style="left:43%;top:69%">松苑餐廳</span><span class="fallback-building" style="left:23%;top:77%">活動中心</span><span class="fallback-building" style="left:76%;top:76%">依仁堂</span><div class="fallback-path path-a"></div><div class="fallback-path path-b"></div><div class="fallback-path path-c"></div><div id="fallback-markers"></div></div>`;
     $("#map-fallback").addEventListener("click", event => {
-      if (!state.pickingNewPoint || event.target.closest(".fallback-marker")) return;
+      if (!state.pickingNewPoint) { if (!event.target.closest(".fallback-info-popup")) $("#fallback-info-popup")?.remove(); return; }
+      if (event.target.closest(".fallback-marker,.fallback-info-popup")) return;
       const rect = event.currentTarget.getBoundingClientRect(), x = (event.clientX - rect.left) / rect.width, y = (event.clientY - rect.top) / rect.height;
       const coords = { latitude: 24.9724 - y * .0075, longitude: 121.1898 + x * .0072 }; onMapPointChosen(coords);
     });
@@ -243,8 +262,19 @@ import { BinGoRepository } from "./data-service.js?v=6";
       button.title = bin.name; button.innerHTML = markerSymbol();
       button.style.left = `${Math.min(92, Math.max(5, (bin.longitude - 121.1898) / .0072 * 100))}%`;
       button.style.top = `${Math.min(91, Math.max(8, (24.9724 - bin.latitude) / .0075 * 100))}%`;
-      button.addEventListener("click", event => { event.stopPropagation(); if (state.pickingNewPoint) return; selectBin(bin.id, true); }); layer.append(button);
+      button.addEventListener("click", event => { event.stopPropagation(); if (state.pickingNewPoint) return; selectBin(bin.id, false); showFallbackPopup(bin, button); }); layer.append(button);
     });
+  }
+  function showFallbackPopup(bin, markerButton) {
+    const layer = $("#fallback-markers"), mapNode = $("#map-fallback"); if (!layer || !mapNode) return;
+    $("#fallback-info-popup")?.remove();
+    const popup = document.createElement("div"); popup.id = "fallback-info-popup"; popup.className = "fallback-info-popup"; popup.innerHTML = mapPopupContent(bin);
+    const mapRect = mapNode.getBoundingClientRect(), markerRect = markerButton.getBoundingClientRect();
+    const halfWidth = Math.min(145, (mapRect.width - 24) / 2);
+    popup.style.left = `${Math.max(halfWidth + 12, Math.min(mapRect.width - halfWidth - 12, markerRect.left - mapRect.left + markerRect.width / 2))}px`;
+    popup.style.top = `${Math.max(20, markerRect.top - mapRect.top)}px`;
+    popup.querySelector(".map-popup-detail")?.addEventListener("click", event => { event.preventDefault(); event.stopPropagation(); selectBin(bin.id, true); });
+    popup.addEventListener("click", event => event.stopPropagation()); layer.append(popup);
   }
   function initializeMap() {
     if (!window.L) { $("#map-error").hidden = false; createFallbackMap(); return; }
