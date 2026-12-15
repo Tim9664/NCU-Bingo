@@ -184,7 +184,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 
 /* Campus bin assistant */
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-.assistant-launcher{position:fixed;z-index:600;right:34px;bottom:34px;height:52px;padding:0 19px;border:1px solid #dce8dc;border-radius:28px;background:#fff;color:#426c49;box-shadow:0 8px 26px rgba(42,67,47,.16);display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+.assistant-launcher{position:fixed;z-index:600;left:calc(440px + 40px);right:auto;bottom:34px;height:52px;padding:0 19px;border:1px solid #dce8dc;border-radius:28px;background:#fff;color:#426c49;box-shadow:0 8px 26px rgba(42,67,47,.16);display:flex;align-items:center;gap:9px;font-size:12px;font-weight:700;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
 .assistant-launcher:hover{transform:translateY(-2px);background:#f9fcf9;box-shadow:0 11px 29px rgba(42,67,47,.2)}
 .assistant-launcher svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .assistant-modal{width:min(540px,calc(100vw - 32px));height:min(690px,calc(100dvh - 44px));display:flex;flex-direction:column;overflow:hidden}
@@ -232,4 +232,5 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .assistant-modal{top:auto;bottom:0;left:50%;transform:translateX(-50%);width:100%;height:min(720px,91dvh);max-height:91dvh;border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom)}
   .assistant-head{padding:15px 17px 12px}.assistant-context{padding:8px 17px}.assistant-messages{padding:15px 15px 10px}.assistant-suggestions{padding-left:14px;padding-right:14px}.assistant-composer{margin-left:13px;margin-right:13px}.assistant-disclaimer{margin-bottom:9px}
 }
+@media(min-width:761px) and (max-width:1050px){.assistant-launcher{left:calc(390px + 32px)}}
 @media(prefers-reduced-motion:reduce){.assistant-message,.assistant-typing i{animation:none}}
