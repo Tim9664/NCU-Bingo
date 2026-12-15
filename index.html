@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-  <link rel="stylesheet" href="styles.css?v=5">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <header class="topbar">
@@ -46,7 +46,32 @@
     </section>
   </main>
 
+  <button class="assistant-launcher" id="assistant-launcher" aria-label="開啟校園垃圾桶 AI 助理">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 0 0-7.2 13l-1 4 4.2-1a8.5 8.5 0 1 0 4-16Z"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"/></svg>
+    <span>AI 助理</span>
+  </button>
+
   <div class="modal-backdrop" id="modal-backdrop" hidden></div>
+  <section class="modal assistant-modal" id="assistant-modal" role="dialog" aria-modal="true" aria-labelledby="assistant-title" hidden>
+    <div class="modal-head assistant-head">
+      <div class="assistant-brand"><span class="assistant-avatar" aria-hidden="true">AI</span><div><h2 id="assistant-title">校園垃圾桶助理</h2><p class="assistant-subtitle">依已上架點位，幫你快速找到合適的位置</p></div></div>
+      <button class="icon-button close-modal" aria-label="關閉 AI 助理"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button>
+    </div>
+    <div class="assistant-context"><span class="assistant-context-dot"></span><span id="assistant-point-count">僅依公開點位回答，對話留在瀏覽器</span><button id="assistant-reset" type="button">重新開始</button></div>
+    <div class="assistant-messages" id="assistant-messages" role="log" aria-live="polite" aria-relevant="additions text"></div>
+    <div class="assistant-suggestions" id="assistant-suggestions" aria-label="建議問題">
+      <button type="button" data-question="幫我找目前開放的回收桶">目前開放的回收桶</button>
+      <button type="button" data-question="推薦校外訪客可以進入的垃圾桶">訪客可進入</button>
+      <button type="button" data-question="找附近的一般垃圾桶">附近的一般垃圾桶</button>
+    </div>
+    <form class="assistant-composer" id="assistant-form">
+      <label class="sr-only" for="assistant-input">輸入校園垃圾桶問題</label>
+      <input id="assistant-input" type="text" maxlength="240" autocomplete="off" placeholder="試試：哪裡有目前開放的回收桶？">
+      <button class="assistant-send" id="assistant-submit" type="submit" aria-label="送出問題"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Zm8 1 8-9"/></svg></button>
+    </form>
+    <p class="assistant-disclaimer">位置、門禁與開放時間以現場狀況為準；約略位置請搭配描述確認。</p>
+  </section>
+
   <section class="modal" id="filter-modal" role="dialog" aria-modal="true" aria-labelledby="filter-title" hidden>
     <div class="modal-head"><div><h2 id="filter-title">篩選點位</h2></div><button class="icon-button close-modal" aria-label="關閉篩選"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
     <div class="modal-body filter-body">
@@ -108,6 +133,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-  <script type="module" src="src/app.js?v=12"></script>
+  <script type="module" src="src/app.js?v=13"></script>
 </body>
 </html>

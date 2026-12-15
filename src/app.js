@@ -23,7 +23,7 @@ import { BinGoRepository } from "./data-service.js?v=6";
     { threshold: 50, name: "中大綠色大使", description: "累積上架 50 個新點位", icon: "♻" },
     { threshold: 100, name: "百點守護者", description: "為校園地圖貢獻 100 個新點位", icon: "★" }
   ];
-  const state = { bins: [], filtered: [], selectedId: null, userLocation: null, currentUser: null, accountReports: [], map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null };
+  const state = { bins: [], binsLoaded: false, binsLoadError: false, filtered: [], selectedId: null, userLocation: null, currentUser: null, accountReports: [], assistantStarted: false, assistantBusy: false, assistantRequestId: 0, map: null, markerLayer: null, userMarker: null, markers: new Map(), modal: null, toastTimer: null, pickingNewPoint: false, newPointCoords: null, pendingAuthAction: null, authSource: null };
 
   const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
   const wasteLabel = list => (list || []).map(key => labels.waste[key] || key).join("、") || "未確認";
@@ -165,6 +165,131 @@ import { BinGoRepository } from "./data-service.js?v=6";
     if (!state.userLocation) return "";
     const value = distanceMeters(state.userLocation, bin);
     return value < 1000 ? `約 ${value} 公尺` : `約 ${(value / 1000).toFixed(1)} 公里`;
+  }
+  function assistantIntent(question) {
+    const text = question.toLocaleLowerCase("zh-Hant");
+    const waste = [];
+    if (/回收|寶特瓶|紙類|塑膠|鋁罐/.test(text)) waste.push("recycling");
+    if (/廚餘|剩菜|廚餘桶|飲料液體|倒飲料|液體/.test(text)) waste.push("food_waste_liquid");
+    if (/一般垃圾|普通垃圾|垃圾袋/.test(text)) waste.push("general");
+    const wantsOpen = /目前開放|現在開|現在有開|開放中|營業中|還有開|此刻/.test(text);
+    const wantsAlways = /24\s*小時|二十四小時|全天開放|全天都開放/.test(text);
+    const visitorOnly = /校外|訪客|不用門禁|不需要門禁|免門禁|不需門禁|可自由進入|一般人可進/.test(text);
+    const wantsAccess = /需門禁|要門禁|需要學生證|刷卡/.test(text);
+    const outdoor = /室外|戶外/.test(text), indoor = /室內/.test(text);
+    const nearby = /附近|最近|離我近|距離近/.test(text);
+    const cleaned = text
+      .replace(/目前開放|現在開|現在有開|開放中|營業中|還有開|此刻|24\s*小時|二十四小時|全天開放|全天都開放|不用門禁|不需要門禁|不需門禁|免門禁|校外|訪客|可自由進入|一般人可進|需門禁|要門禁|需要學生證|刷卡|室外|戶外|室內|附近|最近|離我近|距離近/g, " ")
+      .replace(/一般垃圾|普通垃圾|垃圾袋|垃圾桶|回收桶|回收|資源|寶特瓶|紙類|塑膠|鋁罐|廚餘|剩菜|飲料液體|倒飲料|液體/g, " ")
+      .replace(/請問|可以|幫我|幫忙|找一下|推薦|找|哪裡|在哪裡|在哪|我要|我想|有沒有|有嗎|能不能|給我|的|嗎|呢|要|想/g, " ")
+      .replace(/[，。！？、,.!?\s]/g, "").trim();
+    const locationGrams = new Set();
+    for (const match of cleaned.matchAll(/[\p{Script=Han}]{2,}|[a-z0-9]{2,}/gu)) {
+      const token = match[0];
+      if (/^[\p{Script=Han}]+$/u.test(token)) {
+        for (let size = 2; size <= Math.min(5, token.length); size++) {
+          for (let index = 0; index <= token.length - size; index++) locationGrams.add(token.slice(index, index + size));
+        }
+      } else locationGrams.add(token);
+    }
+    return { waste, wantsOpen, wantsAlways, visitorOnly, wantsAccess, outdoor, indoor, nearby, locationGrams };
+  }
+  function getAssistantMatches(question) {
+    const intent = assistantIntent(question);
+    const candidates = state.bins.filter(bin => {
+      if (intent.waste.length && !intent.waste.some(type => (bin.acceptedWasteTypes || []).includes(type))) return false;
+      if (intent.wantsOpen && !isOpenNow(bin.openingHours)) return false;
+      if (intent.wantsAlways && bin.openingHours?.state !== "always") return false;
+      if (intent.visitorOnly && bin.accessRequirement !== "none") return false;
+      if (intent.wantsAccess && bin.accessRequirement !== "badge_required") return false;
+      if (intent.outdoor && bin.indoorOutdoor !== "outdoor") return false;
+      if (intent.indoor && bin.indoorOutdoor !== "indoor") return false;
+      return true;
+    }).map(bin => {
+      const searchText = `${bin.name || ""} ${bin.locationDescription || ""}`.toLocaleLowerCase("zh-Hant");
+      const locationScore = [...intent.locationGrams].reduce((score, gram) => score + (searchText.includes(gram) ? gram.length : 0), 0);
+      return { bin, locationScore };
+    });
+    if (intent.locationGrams.size) {
+      const locationMatches = candidates.filter(item => item.locationScore > 0);
+      if (locationMatches.length) {
+        locationMatches.sort((a, b) => b.locationScore - a.locationScore);
+        return { intent, bins: locationMatches.map(item => item.bin), locationMiss: false };
+      }
+      if (!intent.waste.length && !intent.wantsOpen && !intent.wantsAlways && !intent.visitorOnly && !intent.wantsAccess && !intent.outdoor && !intent.indoor) {
+        return { intent, bins: [], locationMiss: true };
+      }
+    }
+    if (intent.nearby && state.userLocation) candidates.sort((a, b) => distanceMeters(state.userLocation, a.bin) - distanceMeters(state.userLocation, b.bin));
+    else if (intent.nearby) candidates.sort((a, b) => (a.bin.positionAccuracy === "exact" ? 0 : 1) - (b.bin.positionAccuracy === "exact" ? 0 : 1));
+    return { intent, bins: candidates.map(item => item.bin), locationMiss: false };
+  }
+  function assistantPointMeta(bin) {
+    const open = bin.openingHours?.state === "always" ? "24 小時全天開放" : isOpenNow(bin.openingHours) ? "目前開放" : bin.openingHours?.state === "known" ? "目前非開放時段" : "時段未確認";
+    const tags = [...(bin.acceptedWasteTypes || []).map(type => labels.waste[type]).filter(Boolean), labels.access[bin.accessRequirement] || "門禁未確認", open, labels.accuracy[bin.positionAccuracy] || "位置未確認"];
+    if (state.userLocation) tags.unshift(distanceText(bin));
+    return tags;
+  }
+  function appendAssistantMessage(role, text, bins = []) {
+    const messages = $("#assistant-messages"), item = document.createElement("div"), bubble = document.createElement("div");
+    item.className = `assistant-message ${role}`; bubble.className = "assistant-bubble"; bubble.textContent = text; item.append(bubble);
+    if (role === "assistant") bins.slice(0, 3).forEach(bin => {
+      const card = document.createElement("article"), top = document.createElement("div"), pin = document.createElement("span"), copy = document.createElement("div"), name = document.createElement("b"), description = document.createElement("p"), meta = document.createElement("div"), open = document.createElement("button");
+      card.className = "assistant-point"; top.className = "assistant-point-top"; pin.className = "assistant-point-pin"; pin.textContent = bin.positionAccuracy === "approximate" ? "⌖" : "⌾";
+      copy.className = "assistant-point-copy"; name.textContent = bin.name || "校園垃圾桶"; description.textContent = bin.locationDescription || "位置描述尚未提供。";
+      copy.append(name, description); top.append(pin, copy); card.append(top); meta.className = "assistant-point-meta";
+      assistantPointMeta(bin).forEach(value => { const tag = document.createElement("span"); tag.textContent = value; meta.append(tag); });
+      open.className = "assistant-point-open"; open.type = "button"; open.dataset.binId = bin.id; open.textContent = "查看點位資訊";
+      card.append(meta, open); item.append(card);
+    });
+    messages.append(item); messages.scrollTop = messages.scrollHeight;
+  }
+  function setAssistantBusy(busy) {
+    state.assistantBusy = busy; $("#assistant-submit")?.toggleAttribute("disabled", busy);
+    $$("#assistant-suggestions button").forEach(button => button.disabled = busy);
+    const typing = $("#assistant-typing");
+    if (busy && !typing) {
+      const item = document.createElement("div"); item.id = "assistant-typing"; item.className = "assistant-message";
+      item.innerHTML = '<span class="assistant-typing" aria-label="助理正在整理點位"><i></i><i></i><i></i></span>';
+      $("#assistant-messages").append(item); $("#assistant-messages").scrollTop = $("#assistant-messages").scrollHeight;
+    } else if (!busy) typing?.remove();
+  }
+  function answerAssistant(question) {
+    if (!state.binsLoaded) return { text: "我還在載入校園點位資料，請稍等一下再問。", bins: [] };
+    if (state.binsLoadError) return { text: "目前無法讀取公開點位資料。請先關閉助理，再使用地圖中的重試功能。", bins: [] };
+    if (!state.bins.length) return { text: "目前沒有已上架的校園垃圾桶點位。", bins: [] };
+    const { intent, bins, locationMiss } = getAssistantMatches(question);
+    if (locationMiss) return { text: "目前公開點位裡沒有找到這個地點。你可以改用館舍名稱或附近地標再問一次。", bins: [] };
+    if (!bins.length) {
+      if (intent.wantsOpen) return { text: "目前資料裡沒有符合條件且標示為「目前開放」的點位。時段未確認的點位不會算入開放結果，你可以放寬條件或直接查看地圖。", bins: [] };
+      if (intent.wantsAlways) return { text: "目前公開點位裡沒有符合條件並確認為 24 小時全天開放的垃圾桶。", bins: [] };
+      return { text: "目前公開點位裡沒有符合這些條件的垃圾桶。試著移除一個條件，或只搜尋館舍名稱。", bins: [] };
+    }
+    const lead = intent.nearby && !state.userLocation ? "我找到符合條件的點位。若想按離你最近的順序排列，可以使用地圖上的定位按鈕。" : intent.nearby ? "依你目前授權的位置，以下是距離較近的點位（直線距離估算）。" : "以下是依公開點位資料找到的結果。";
+    const more = bins.length > 3 ? `\n另有 ${bins.length - 3} 個符合條件的點位，可再縮小搜尋範圍。` : "";
+    return { text: `${lead}${more}`, bins };
+  }
+  function sendAssistantQuestion(question) {
+    const text = question.trim(); if (!text || state.assistantBusy) return;
+    const requestId = ++state.assistantRequestId;
+    appendAssistantMessage("user", text); $("#assistant-input").value = ""; setAssistantBusy(true);
+    const result = answerAssistant(text);
+    setTimeout(() => {
+      if (requestId !== state.assistantRequestId) return;
+      $("#assistant-typing")?.remove(); appendAssistantMessage("assistant", result.text, result.bins); setAssistantBusy(false);
+    }, 340);
+  }
+  function updateAssistantPointCount() {
+    $("#assistant-point-count").textContent = state.bins.length ? `依 ${state.bins.length} 個已上架點位回答` : state.binsLoadError ? "點位資料讀取失敗" : state.binsLoaded ? "目前沒有已上架點位" : "點位資料載入中";
+  }
+  function startAssistant() {
+    if (!state.assistantStarted) {
+      appendAssistantMessage("assistant", "你好！告訴我你要丟什麼，或說明你希望的條件。我可以依分類、開放狀態、門禁、室內外和館舍位置幫你找點位。");
+      state.assistantStarted = true;
+    }
+    updateAssistantPointCount();
+    openModal($("#assistant-modal"));
+    setTimeout(() => $("#assistant-input").focus(), 30);
   }
   function getFilters() {
     return {
@@ -432,6 +557,18 @@ import { BinGoRepository } from "./data-service.js?v=6";
     $("#tab-list").addEventListener("click", () => { $("#app-shell").classList.remove("mobile-map"); $("#tab-list").classList.add("is-active"); $("#tab-map").classList.remove("is-active"); $("#tab-list").setAttribute("aria-selected", "true"); $("#tab-map").setAttribute("aria-selected", "false"); });
     $("#map-show-list").addEventListener("click", () => $("#tab-list").click());
     $("#header-report").addEventListener("click", () => openModal($("#contribute-modal")));
+    $("#assistant-launcher").addEventListener("click", startAssistant);
+    $("#assistant-form").addEventListener("submit", event => { event.preventDefault(); sendAssistantQuestion($("#assistant-input").value); });
+    $("#assistant-suggestions").addEventListener("click", event => {
+      const button = event.target.closest("[data-question]"); if (button) sendAssistantQuestion(button.dataset.question || "");
+    });
+    $("#assistant-reset").addEventListener("click", () => {
+      state.assistantRequestId++; setAssistantBusy(false); state.assistantStarted = false; $("#assistant-messages").innerHTML = ""; startAssistant();
+    });
+    $("#assistant-messages").addEventListener("click", event => {
+      const button = event.target.closest(".assistant-point-open"); if (!button) return;
+      const bin = binById(button.dataset.binId); if (bin) { closeModal(); selectBin(bin.id, true); }
+    });
     $("#account-button").addEventListener("click", () => state.currentUser ? openAccountModal() : requestAuth("account"));
     $("#account-history-tab").addEventListener("click", () => switchAccountTab("history"));
     $("#account-achievements-tab").addEventListener("click", () => switchAccountTab("achievements"));
@@ -492,9 +629,9 @@ import { BinGoRepository } from "./data-service.js?v=6";
   }
   async function loadBins() {
     $("#result-count").textContent = "載入中…";
-    try { state.bins = await BinGoRepository.listActiveBins(); applyFilters(); }
+    try { state.bins = await BinGoRepository.listActiveBins(); state.binsLoaded = true; state.binsLoadError = false; updateAssistantPointCount(); applyFilters(); }
     catch (error) {
-      console.error(error); $("#result-count").textContent = "資料載入失敗";
+      console.error(error); state.binsLoaded = true; state.binsLoadError = true; updateAssistantPointCount(); $("#result-count").textContent = "資料載入失敗";
       $("#bin-list").innerHTML = `<div class="list-error">點位資料暫時無法載入。請稍後<a href="#" id="retry-load">重試</a>。</div>`;
       $("#retry-load").addEventListener("click", async event => { event.preventDefault(); await loadBins(); });
     }

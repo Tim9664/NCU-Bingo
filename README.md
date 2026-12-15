@@ -30,4 +30,6 @@ Firestore 查詢只讀取 `bins` 中 `status == "active"` 的資料。瀏覽地�
 
 Firestore 規則允許登入使用者建立待審回報，並只允許使用者讀取自己提交的回報；使用者不能修改或刪除回報，維護者透過 Firebase Console 審核。若目前雲端仍使用舊規則，個人中心的回報歷史會因權限不足而無法載入，需先部署此資料夾中的 `firestore.rules`。Firebase Web 設定會出現在瀏覽器端，資料保護依賴 Firebase Security Rules 與專案權限。發布 Firestore 規則前，請確認 Firebase Authentication 的授權網域包含 `tim9664.github.io`。
 
+首頁右下方的 AI 助理可用繁體中文描述垃圾分類、目前開放、門禁、室內／室外、館舍或距離需求，並從 Firestore 已上架點位中提供結果及直接開啟點位資訊。此版本在瀏覽器內比對點位欄位，不會把對話傳給生成式 AI 服務，也不會產生 Gemini 模型用量費用；回答範圍限於已上架資料。
+
 地圖使用 Leaflet 與 OSM Deutschland 相容圖磚，並標示 OpenStreetMap 署名；Google Maps 按鈕會開啟外部步行導航。
